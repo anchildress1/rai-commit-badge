@@ -11,7 +11,8 @@ const scored = {
   botCommits: 2,
   windowCommits: 8,
   attributedCommits: 4,
-  squashedCommits: 1,
+  squashedCommits: 3,
+  averagedCommits: 1,
   churn: 200,
 };
 
@@ -25,6 +26,10 @@ describe('buildSummary', () => {
 
   it('reports the attributed share of the window', () => {
     expect(build(scored)).toContain('| Attributed commits | 4 (50.0%) |');
+  });
+
+  it('separates averaged squashes from the ones weighed by lines changed', () => {
+    expect(build(scored)).toContain('| Squashed commits | 3 — 1 averaged without per-commit line counts |');
   });
 
   it('reports zero percent rather than dividing by an empty window', () => {

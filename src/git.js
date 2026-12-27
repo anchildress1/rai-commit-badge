@@ -175,13 +175,14 @@ export function unquotePath(path) {
 }
 
 /**
- * Read every non-merge commit reachable from HEAD.
+ * Read every non-merge commit in a revision range.
  *
  * @param {string} cwd repository directory
+ * @param {string[]} [revisions] git revision arguments, HEAD by default
  * @returns {Array<{sha: string, date: string, author: string, message: string,
  *   files: Array<{added: number, deleted: number, path: string}>}>}
  */
-export function readCommits(cwd) {
+export function readCommits(cwd, revisions = ['HEAD']) {
   const out = execFileSync(
     'git',
     // core.quotePath defaults on, and C-quotes every non-ASCII path in --numstat as
@@ -190,7 +191,17 @@ export function readCommits(cwd) {
     // churn. Never reproduces where the developer has set quotePath=false. Paths holding
     // a quote, a backslash, or a control byte stay quoted regardless — unquotePath
     // decodes those.
-    ['-c', 'core.quotePath=false', 'log', '--no-merges', '--numstat', '--date=short', `--format=${LOG_FORMAT}`],
+    [
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--no-merges',
+      '--numstat',
+      '--date=short',
+      `--format=${LOG_FORMAT}`,
+      ...revisions,
+      '--',
+    ],
     { cwd, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 }
   );
 

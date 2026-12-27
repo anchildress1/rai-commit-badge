@@ -41,7 +41,7 @@ aiPercent = Σ(weight × churn) / Σ(churn)
 
 `Generated-by` is the heaviest footer at 0.90, so a fully AI-generated history tops out at 90%. This is emergent from the table, not a clamp.
 
-`Co-authored-by` scores 0.50 when the identity matches a known AI tool. Otherwise the line is ignored — not averaged in as a zero — and a group holding no other RAI footer is discarded.
+`Co-authored-by` scores 0.50 when the identity matches a known AI tool. Otherwise the line is ignored, and a commit or sub-commit holding no other RAI footer counts as human.
 
 **Churn** = lines added + deleted, from `--numstat`.
 
@@ -80,23 +80,31 @@ Scoring starts at the earliest RAI footer. Everything before is excluded.
 
 ## Merge strategies
 
-| Strategy     | Attribution        |
-| ------------ | ------------------ |
-| Merge commit | Per-commit, intact |
-| Rebase       | Per-commit, intact |
-| Squash       | Collapsed          |
+| Strategy     | Attribution           |
+| ------------ | --------------------- |
+| Merge commit | Per-commit, intact    |
+| Rebase       | Per-commit, intact    |
+| Squash       | Recovered from the PR |
 
 Squash concatenates every commit message, so one commit can carry several footer blocks against one churn number.
 
 **Sub-commit resolution.** Split the message on the `* ` bullets GitHub writes into a squash body — each one starting its own paragraph, so a tight Markdown list in prose is not mistaken for a squash. Fewer than two such bullets is a plain commit: one unit, whatever its paragraph shape. Fenced code blocks are stripped first, so a commit documenting the footer format does not score as using it.
 
 - Within a sub-commit → **max** weight
-- Across sub-commits → **mean** of the attributed ones
-- A sub-commit whose only RAI-keyed line is a non-AI `Co-authored-by` is **discarded**
-- A sub-commit with no RAI footer is left out of the mean, but still counts toward the reported squash total
+- Across sub-commits → **mean**, weighted by the churn of each original commit
+- A sub-commit whose only RAI-keyed line is a non-AI `Co-authored-by` counts as **human**
+- A sub-commit with no RAI footer is **human**, at 0.00, the same as an unattributed commit outside a squash. Footerless bot commits are excluded, as they are there
+- A squash with no RAI footer anywhere stays unattributed
 - `Authored-by` counts as attribution, at 0.00
 
-The average is size-blind. README documents the cost, without prescribing a merge strategy — squashing is the common case, measured across 24 repos.
+**Original churn.** GitHub keeps a PR's commits at `refs/pull/<n>/head` after the branch is gone. The number comes from the `(#n)` ending the squash subject, and sub-commits join to originals on subject. Originals supply line counts only; footers still come from the squash body.
+
+- A footerless bullet matching no original is a list item from a commit's own body, and is ignored. With no originals to check, every footerless bullet counts as human
+- Any attributed sub-commit without an unambiguous match → plain mean for the whole squash, counted in the job summary
+- Sub-commits all at one weight → no lookup, since churn cannot move the result
+- `origin` unreachable → the run fails, so the score never depends on the network
+
+The plain mean is size-blind. README documents the cost, without prescribing a merge strategy — squashing is the common case, measured across 24 repos.
 
 ### Known gaps
 

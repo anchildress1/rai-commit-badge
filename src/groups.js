@@ -108,24 +108,76 @@ function splitSubCommits(lines) {
 }
 
 /**
+ * Decide whether a footerless sub-commit is human work.
+ *
+ * Without originals there is only the bullet to go on, and no footer means human. With
+ * them, a bullet that names no original is a list item from some commit's own body, and
+ * one whose original is a bot or carries a footer deeper in its message is not
+ * unattributed human work either.
+ *
+ * @param {string} subject the sub-commit's subject
+ * @param {Array<{subject: string, human: boolean}>} originals the pull request's commits
+ * @returns {boolean} true when it scores as a human commit
+ */
+function isHuman(subject, originals) {
+  return originals.length === 0 || originals.some((original) => original.human && original.subject === subject);
+}
+
+/**
+ * Pair each scored sub-commit with the churn of the commit it was squashed from.
+ *
+ * Joined on subject, not position: a stacked branch holds commits the squash never
+ * listed, so the two lists need not line up.
+ *
+ * @param {Array<{subject: string}>} scored the sub-commits that count
+ * @param {Array<{subject: string, churn: number}>} originals the pull request's commits
+ * @returns {number[] | null} one churn per sub-commit, or null when any has no unambiguous
+ *   match or none has countable churn — partial evidence would weigh the matched ones alone
+ */
+function matchChurn(scored, originals) {
+  const churns = [];
+  for (const { subject } of scored) {
+    const matches = originals.filter((original) => original.subject === subject);
+    // repeated subjects ("fix tests") are interchangeable only when all of them are listed
+    const listed = scored.filter((unit) => unit.subject === subject).length;
+    if (matches.length === 0 || matches.length !== listed) return null;
+    churns.push(matches.reduce((sum, { churn }) => sum + churn, 0) / listed);
+  }
+  return churns.some((churn) => churn > 0) ? churns : null;
+}
+
+/**
  * Resolve one commit message to a single attribution weight.
  *
- * Max within a sub-commit, mean across the attributed ones. A sub-commit carrying
- * no footer is left out of the mean rather than averaged in as a zero: the squash
- * body is the only record of it, and it says nothing about how much of the churn
- * was that sub-commit's. Counting it as human would charge the whole PR for a
- * one-line follow-up. `subCommits` still counts every unit, attributed or not, so
- * the job summary reports the squash even when one footer covers it.
+ * Max within a sub-commit, then a mean across them: weighted by the lines each changed
+ * when `originals` accounts for them all, plain otherwise. A sub-commit with no footer is
+ * human work at weight 0, the same as an unattributed commit outside a squash.
  *
  * @param {string} message the full commit message body
- * @returns {{weight: number | null, subCommits: number}} null weight when nothing is attributed
+ * @param {Array<{subject: string, churn: number, human: boolean}>} [originals] the commits
+ *   a squash collapsed
+ * @returns {{weight: number | null, subCommits: number, averaged: boolean}} null weight when
+ *   nothing is attributed; `averaged` when differing weights were combined without their churn
  */
-export function resolveWeight(message) {
-  const units = splitSubCommits(stripFencedBlocks(message.split(/\r?\n/)));
-  const weights = units.map(subCommitWeight).filter((weight) => weight !== null);
+export function resolveWeight(message, originals = []) {
+  const units = splitSubCommits(stripFencedBlocks(message.split(/\r?\n/))).map((lines) => ({
+    subject: lines[0].replace(/^\* /, '').trim(),
+    weight: subCommitWeight(lines),
+  }));
+  const subCommits = units.length;
 
-  if (weights.length === 0) return { weight: null, subCommits: units.length };
+  if (units.every(({ weight }) => weight === null)) return { weight: null, subCommits, averaged: false };
 
-  const total = weights.reduce((sum, weight) => sum + weight, 0);
-  return { weight: total / weights.length, subCommits: units.length };
+  const scored = units
+    .filter(({ subject, weight }) => weight !== null || isHuman(subject, originals))
+    .map(({ subject, weight }) => ({ subject, weight: weight ?? 0 }));
+
+  // equal weights average to themselves whatever the churn, so nothing needs looking up
+  const mixed = scored.some(({ weight }) => weight !== scored[0].weight);
+  const churns = mixed ? matchChurn(scored, originals) : null;
+  const shares = churns ?? scored.map(() => 1);
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  const weighted = scored.reduce((sum, { weight }, index) => sum + weight * shares[index], 0);
+
+  return { weight: weighted / total, subCommits, averaged: mixed && churns === null };
 }

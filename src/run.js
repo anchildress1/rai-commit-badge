@@ -3,6 +3,7 @@ import { dirname, relative, resolve, sep } from 'node:path';
 import * as core from '@actions/core';
 import { git, isShallow, readCommits, syncWithOrigin } from './git.js';
 import { commitMessage, commitToBadgeBranch, ensurePullRequest } from './publish.js';
+import { attachOriginals } from './pulls.js';
 import { badgeMarkdown, replaceMarkers, STYLES } from './render.js';
 import { score } from './score.js';
 import { buildSummary } from './summary.js';
@@ -174,7 +175,7 @@ export async function run({ cwd = process.env.GITHUB_WORKSPACE || process.cwd(),
     core.warning('HEAD is detached — scoring the checkout as-is; publishing is disabled.');
   }
 
-  const result = score(readCommits(cwd), { since });
+  const result = score(attachOriginals(cwd, readCommits(cwd)), { since });
   const badge = badgeMarkdown(result, style);
 
   const { target, path } = resolveTarget(cwd, readme);

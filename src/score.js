@@ -13,19 +13,20 @@ import { resolveWeight } from './groups.js';
  * squash merge lands under the merge bot's name and still holds the real
  * attribution of the work it squashed.
  *
- * @param {Array<{sha: string, date: string, author: string, message: string, files: Array}>} commits
+ * @param {Array<{sha: string, date: string, author: string, message: string, files: Array,
+ *   originals?: Array<{subject: string, churn: number, human: boolean}>}>} commits
  * @param {{since?: string}} [options] `since` as `YYYY-MM-DD`
  * @returns {{attributed: boolean, percent: number, displayed: number, windowStart: string | null,
  *   commits: number, botCommits: number, windowCommits: number, attributedCommits: number,
- *   squashedCommits: number, churn: number}}
+ *   squashedCommits: number, averagedCommits: number, churn: number}}
  */
 export function score(commits, { since } = {}) {
   // resolved before the bot filter rather than inside it, so a footer-carrying bot
   // commit is weighed once instead of twice
   const scored = commits
     .map((commit) => {
-      const { weight, subCommits } = resolveWeight(commit.message);
-      return { date: commit.date, author: commit.author, weight, subCommits, churn: countChurn(commit.files) };
+      const resolved = resolveWeight(commit.message, commit.originals);
+      return { date: commit.date, author: commit.author, ...resolved, churn: countChurn(commit.files) };
     })
     .filter((commit) => commit.weight !== null || !isKnownBotIdentity(commit.author));
   const botCommits = commits.length - scored.length;
@@ -45,6 +46,7 @@ export function score(commits, { since } = {}) {
     windowCommits: window.length,
     attributedCommits: window.filter((c) => c.weight !== null).length,
     squashedCommits: window.filter((c) => c.subCommits > 1).length,
+    averagedCommits: window.filter((c) => c.averaged).length,
     churn,
   };
 
