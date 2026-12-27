@@ -61,9 +61,14 @@ export function badgeMarkdown(result, style) {
   return `![${LABEL}](${badgeUrl(result, style)})`;
 }
 
-// The lookbehinds skip markers quoted as inline code: prose that names the pair is not
-// the pair, and matching it would overwrite documentation instead of the badge.
-const MARKER_PAIR = new RegExp(`(?<!\`)${START_MARKER}([^]*?)(?<!\`)${END_MARKER}`);
+const MARKER_PAIR = new RegExp(`${START_MARKER}([^]*?)${END_MARKER}`);
+
+// A span closes on a backtick run of its opening length and never crosses a blank line,
+// so one stray backtick cannot hide the rest of the file.
+const CODE_SPAN = /(?<![`\\])(`+)(?!`)(?:(?!\n\s*\n)[^])*?(?<!`)\1(?!`)/g;
+
+// Blockquote and list markers, which every line inside the container has to continue.
+const CONTAINER = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t]))*[ \t]*/;
 
 /**
  * Replace the body of the marker pair with `block`.
@@ -73,25 +78,30 @@ const MARKER_PAIR = new RegExp(`(?<!\`)${START_MARKER}([^]*?)(?<!\`)${END_MARKER
  * @returns {{content: string, replaced: number}} rewritten content and 1 when a pair was found
  */
 export function replaceMarkers(content, block) {
-  const match = MARKER_PAIR.exec(content);
+  // prose that quotes the pair is not the pair, and matching it would overwrite the
+  // documentation; blanking to equal length keeps every index valid in `content`
+  const match = MARKER_PAIR.exec(content.replaceAll(CODE_SPAN, (span) => ' '.repeat(span.length)));
   if (!match) return { content, replaced: 0 };
 
-  const body = match[1];
+  const start = match.index + START_MARKER.length;
+  const body = content.slice(start, start + match[1].length);
   const linePrefix = content.slice(content.lastIndexOf('\n', match.index) + 1, match.index);
   // A line opening with an HTML comment is an HTML block to CommonMark, so a badge left
   // on that line shows up as literal text. Anywhere else the pair stays inline, because a
-  // newline would break a table row or a list item.
-  const opensHtmlBlock = /^\s*<!--/.test(linePrefix + START_MARKER);
+  // newline would break a table row or a sentence.
+  const container = CONTAINER.exec(linePrefix)[0];
+  const opensHtmlBlock = (linePrefix + START_MARKER).startsWith('<!--', container.length);
 
   let replacement = block;
   if (body.includes('\n') || opensHtmlBlock) {
     // the nearest newline, not one guessed for the file: a mixed-ending README must not
     // come back with lines it never changed in the diff
     const newline = /\r?\n/.exec(content.slice(match.index))?.[0] ?? '\n';
-    const endIndent = /\n([ \t]*)$/.exec(body)?.[1] ?? '';
-    replacement = `${newline}${block}${newline}${endIndent}`;
+    // a quote repeats its marker on every line, a list item only its width
+    const prefix = container.replaceAll(/[^>\s]/g, ' ');
+    const endPrefix = /\n([ \t>]*)$/.exec(body)?.[1] ?? prefix;
+    replacement = `${newline}${prefix}${block}${newline}${endPrefix}`;
   }
 
-  const start = match.index + START_MARKER.length;
   return { content: content.slice(0, start) + replacement + content.slice(start + body.length), replaced: 1 };
 }

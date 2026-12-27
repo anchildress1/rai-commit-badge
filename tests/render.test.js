@@ -163,9 +163,40 @@ describe('replaceMarkers', () => {
     );
   });
 
+  it.each([
+    ['text inside the span', `\`example ${START_MARKER}old${END_MARKER} here\``],
+    ['a double-backtick span', `\`\` a \` ${START_MARKER}old${END_MARKER} \`\``],
+  ])('skips a pair quoted with %s and fills the real one', (_, span) => {
+    const real = (body) => `${span}\n\n${START_MARKER}\n${body}\n${END_MARKER}\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it.each(['a stray ` backtick\n\n', 'an escaped \\` backtick '])('is not hidden by %j', (before) => {
+    const wrap = (body) => `${before}and ${START_MARKER}${body}${END_MARKER} another \` one\n`;
+    expect(replaceMarkers(wrap('old'), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
+  it.each([
+    ['> ', '> '],
+    ['- ', '  '],
+    ['1. ', '   '],
+    ['> - ', '>   '],
+  ])('keeps the badge inside a container opened by %j', (open, rest) => {
+    const filled = `${open}${START_MARKER}\n${rest}${block}\n${rest}${END_MARKER}\n`;
+
+    expect(replaceMarkers(`${open}${START_MARKER}${END_MARKER}\n`, block).content).toBe(filled);
+    expect(replaceMarkers(filled.replace(block, 'old'), block).content).toBe(filled);
+    expect(replaceMarkers(filled, block).content).toBe(filled);
+  });
+
+  it('leaves a pair inline after emphasis, which is not a list bullet', () => {
+    const wrap = (body) => `**Stats** ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(wrap(''), block).content).toBe(wrap(block));
+  });
+
   it('keeps the indentation of the end marker', () => {
     const before = `  ${START_MARKER}\n  ${END_MARKER}\n`;
-    expect(replaceMarkers(before, block).content).toBe(`  ${START_MARKER}\n${block}\n  ${END_MARKER}\n`);
+    expect(replaceMarkers(before, block).content).toBe(`  ${START_MARKER}\n  ${block}\n  ${END_MARKER}\n`);
   });
 
   it('tolerates indented markers', () => {
