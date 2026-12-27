@@ -142,6 +142,28 @@ describe('resolveWeight', () => {
     expect(resolveWeight(`feat: thing\n\nCo-Authored-By: ${AI}`)).toMatchObject({ weight: 0.5, subCommits: 1 });
   });
 
+  describe('with the trailers GitHub appends for the whole pull request', () => {
+    const appended = `\n\n---------\n\nSigned-off-by: ${HUMAN}\nCo-authored-by: ${AI}`;
+
+    it('does not credit them to the last sub-commit', () => {
+      const message = squash(`small\n\nCo-authored-by: ${AI}`, 'by hand') + appended;
+      const originals = [
+        { subject: 'small', churn: 10, human: false },
+        { subject: 'by hand', churn: 90, human: true },
+      ];
+      expect(resolveWeight(message, originals).weight).toBeCloseTo(0.05, 10);
+    });
+
+    it('keeps them when no sub-commit carries attribution', () => {
+      expect(resolveWeight(squash('a', 'b') + appended)).toMatchObject({ weight: 0.25, subCommits: 2 });
+    });
+
+    it('keeps a footer below a rule the author wrote', () => {
+      const message = squash('a', `b\n\n---------\n\nmore prose\n\nGenerated-by: ${AI}`);
+      expect(resolveWeight(message)).toMatchObject({ weight: 0.45, subCommits: 2 });
+    });
+  });
+
   describe('with the original commits', () => {
     const message = squash(`big\n\nGenerated-by: ${AI}`, `small\n\nAssisted-by: ${AI}`);
 
@@ -217,6 +239,18 @@ describe('resolveWeight', () => {
       const { weight, averaged } = resolveWeight(squash('other', `big\n\nGenerated-by: ${AI}`), originals);
       expect(weight).toBe(0.9);
       expect(averaged).toBe(false);
+    });
+
+    it('falls back to the plain mean when a repeated subject carries different weights', () => {
+      // splitting the churn evenly would hand the small commit half the big one's lines
+      const repeated = squash(`fix\n\nGenerated-by: ${AI}`, `fix\n\nAssisted-by: ${AI}`);
+      const originals = [
+        { subject: 'fix', churn: 90, human: false },
+        { subject: 'fix', churn: 10, human: false },
+      ];
+      const { weight, averaged } = resolveWeight(repeated, originals);
+      expect(weight).toBeCloseTo(0.575, 10);
+      expect(averaged).toBe(true);
     });
 
     it('does not report equal weights as averaged', () => {

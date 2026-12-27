@@ -13,6 +13,8 @@ import { parseFooterLine, WEIGHTS } from './keys.js';
 const SQUASH_BULLET = /^\* \S/;
 const startsSubCommit = (lines, index) => SQUASH_BULLET.test(lines[index]) && (index === 0 || !lines[index - 1].trim());
 
+const TRAILER = /^[A-Za-z][A-Za-z-]*: \S/;
+
 // CommonMark allows up to three leading spaces and any run of three or more.
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
@@ -78,6 +80,21 @@ function subCommitWeight(lines) {
 }
 
 /**
+ * Drop the trailers GitHub appends below a squash body for the whole pull request.
+ *
+ * They follow the last bullet, so left in place they credit that sub-commit with every
+ * co-author the pull request had.
+ *
+ * @param {string[]} lines the message, fences already stripped
+ * @returns {string[]} the lines above the separator, or all of them when there is none
+ */
+function dropPullTrailers(lines) {
+  const separator = lines.lastIndexOf('---------');
+  const appended = separator !== -1 && lines.slice(separator + 1).every((line) => !line.trim() || TRAILER.test(line));
+  return appended ? lines.slice(0, separator) : lines;
+}
+
+/**
  * Split a message into one unit per squashed sub-commit.
  *
  * Fewer than two paragraph-leading bullets is a plain commit, which is one unit
@@ -89,6 +106,8 @@ function subCommitWeight(lines) {
  * carries attribution of its own: a hand-edited squash message can hold a trailer
  * there, and discarding it would lose real churn.
  *
+ * GitHub's own trailers are dropped too, unless they are the only attribution there is.
+ *
  * @param {string[]} lines the message, fences already stripped
  * @returns {string[][]} one entry per sub-commit, never empty
  */
@@ -99,10 +118,12 @@ function splitSubCommits(lines) {
   }
   if (starts.length < 2) return [lines];
 
-  const units = starts.map((start, i) => lines.slice(start, starts[i + 1] ?? lines.length));
+  const split = (body) => starts.map((start, i) => body.slice(start, starts[i + 1] ?? body.length));
+  let units = split(dropPullTrailers(lines));
 
   const preamble = lines.slice(0, starts[0]);
   if (subCommitWeight(preamble) !== null) units.unshift(preamble);
+  else if (units.every((unit) => subCommitWeight(unit) === null)) units = split(lines);
 
   return units;
 }
@@ -129,19 +150,21 @@ function isHuman(subject, originals) {
  * Joined on subject, not position: a stacked branch holds commits the squash never
  * listed, so the two lists need not line up.
  *
- * @param {Array<{subject: string}>} scored the sub-commits that count
+ * @param {Array<{subject: string, weight: number}>} scored the sub-commits that count
  * @param {Array<{subject: string, churn: number}>} originals the pull request's commits
  * @returns {number[] | null} one churn per sub-commit, or null when any has no unambiguous
  *   match or none has countable churn — partial evidence would weigh the matched ones alone
  */
 function matchChurn(scored, originals) {
   const churns = [];
-  for (const { subject } of scored) {
+  for (const { subject, weight } of scored) {
     const matches = originals.filter((original) => original.subject === subject);
+    const listed = scored.filter((unit) => unit.subject === subject);
     // repeated subjects ("fix tests") are interchangeable only when all of them are listed
-    const listed = scored.filter((unit) => unit.subject === subject).length;
-    if (matches.length === 0 || matches.length !== listed) return null;
-    churns.push(matches.reduce((sum, { churn }) => sum + churn, 0) / listed);
+    // and all weigh the same; otherwise nothing says whose lines are whose
+    if (matches.length === 0 || matches.length !== listed.length) return null;
+    if (listed.some((unit) => unit.weight !== weight)) return null;
+    churns.push(matches.reduce((sum, { churn }) => sum + churn, 0) / listed.length);
   }
   return churns.some((churn) => churn > 0) ? churns : null;
 }
