@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { isKnownBotIdentity } from './ai-identities.js';
 import { countChurn } from './churn.js';
 import { git, readCommits } from './git.js';
@@ -43,7 +42,7 @@ export function attachOriginals(cwd, commits) {
 
   // stdin rather than arguments: a long history names enough refs to overflow argv.
   // No destination refs, so the caller's checkout gains objects and nothing else.
-  execFileSync('git', ['fetch', '--quiet', '--no-tags', '--stdin', 'origin'], { cwd, input: `${refs.join('\n')}\n` });
+  git(['fetch', '--quiet', '--no-tags', '--stdin', 'origin'], cwd, `${refs.join('\n')}\n`);
 
   return commits.map((commit) => {
     const head = heads.get(pulls.get(commit.sha));

@@ -71,12 +71,14 @@ function rejectNulInBatch(cwd, shas) {
  *
  * @param {string[]} args git arguments
  * @param {string} cwd repository directory
+ * @param {string} [input] text piped to stdin
  * @returns {string} trimmed stdout
  * @throws {Error} when git exits non-zero
  */
-export function git(args, cwd) {
+export function git(args, cwd, input) {
   return execFileSync('git', args, {
     cwd,
+    input,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   }).trim();
