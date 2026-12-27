@@ -66,6 +66,8 @@ _That badge is this action, scoring itself._
 <!--END_SECTION:rai-badge-->
 ```
 
+The pair also works on one line beside other badges, with or without spaces around it. When nothing but comments comes before the pair on its line, the badge gets its own line, because GitHub won't render an image there.
+
 > [!TIP]
 > If prettier formats your README, wrap the pair in `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`. Prettier adds a blank line after the start marker, which the action then rewrites on the next run — the fences keep the block byte-stable.
 

@@ -61,6 +61,10 @@ export function badgeMarkdown(result, style) {
   return `![${LABEL}](${badgeUrl(result, style)})`;
 }
 
+// The lookbehinds skip markers quoted as inline code: prose that names the pair is not
+// the pair, and matching it would overwrite documentation instead of the badge.
+const MARKER_PAIR = new RegExp(`(?<!\`)${START_MARKER}([^]*?)(?<!\`)${END_MARKER}`);
+
 /**
  * Replace the body of the marker pair with `block`.
  *
@@ -69,23 +73,25 @@ export function badgeMarkdown(result, style) {
  * @returns {{content: string, replaced: number}} rewritten content and 1 when a pair was found
  */
 export function replaceMarkers(content, block) {
-  // Each line keeps its own ending rather than the file being rejoined on one guessed
-  // newline. Picking a single one off `includes('\r\n')` rewrites a CRLF repo whole in
-  // one direction, and in the other a lone CRLF row — a table pasted from a browser is
-  // enough — makes every LF line split wrong, so no chunk trims to a bare marker and a
-  // README that plainly has the pair reports none.
-  const lines = content.split(/\r?\n/);
-  const endings = [...content.matchAll(/\r?\n/g)].map((match) => match[0]);
+  const match = MARKER_PAIR.exec(content);
+  if (!match) return { content, replaced: 0 };
 
-  const start = lines.findIndex((line) => line.trim() === START_MARKER);
-  if (start === -1) return { content, replaced: 0 };
+  const body = match[1];
+  const linePrefix = content.slice(content.lastIndexOf('\n', match.index) + 1, match.index);
+  // A line opening with an HTML comment is an HTML block to CommonMark, so a badge left
+  // on that line shows up as literal text. Anywhere else the pair stays inline, because a
+  // newline would break a table row or a list item.
+  const opensHtmlBlock = /^\s*<!--/.test(linePrefix + START_MARKER);
 
-  const end = lines.findIndex((line, index) => index > start && line.trim() === END_MARKER);
-  if (end === -1) return { content, replaced: 0 };
+  let replacement = block;
+  if (body.includes('\n') || opensHtmlBlock) {
+    // the nearest newline, not one guessed for the file: a mixed-ending README must not
+    // come back with lines it never changed in the diff
+    const newline = /\r?\n/.exec(content.slice(match.index))?.[0] ?? '\n';
+    const endIndent = /\n([ \t]*)$/.exec(body)?.[1] ?? '';
+    replacement = `${newline}${block}${newline}${endIndent}`;
+  }
 
-  const removed = end - start - 1;
-  lines.splice(start + 1, removed, block);
-  endings.splice(start + 1, removed, endings[start] ?? '\n');
-
-  return { content: lines.map((line, index) => line + (endings[index] ?? '')).join(''), replaced: 1 };
+  const start = match.index + START_MARKER.length;
+  return { content: content.slice(0, start) + replacement + content.slice(start + body.length), replaced: 1 };
 }

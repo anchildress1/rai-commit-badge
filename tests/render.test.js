@@ -132,6 +132,42 @@ describe('replaceMarkers', () => {
     expect(replaceMarkers('# Title\n', block)).toEqual({ content: '# Title\n', replaced: 0 });
   });
 
+  it('replaces a pair sharing its line with other badges', () => {
+    // the shape metal-birds-feed carries: no whitespace anywhere around the markers
+    const wrap = (body) =>
+      `[![CI](ci)](ci) <!-- prettier-ignore-start -->${START_MARKER}${body}${END_MARKER}<!-- prettier-ignore-end -->\n`;
+
+    expect(replaceMarkers(wrap('![badge](old)'), block)).toEqual({ content: wrap(block), replaced: 1 });
+    expect(replaceMarkers(wrap(' ![badge](old) '), block)).toEqual({ content: wrap(block), replaced: 1 });
+    expect(replaceMarkers(wrap(''), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
+  it.each(['', '<!-- prettier-ignore-start -->'])(
+    'moves the badge off a line that opens with a comment: %j',
+    (prefix) => {
+      // CommonMark treats that whole line as raw HTML, so the image would never render
+      const { content, replaced } = replaceMarkers(`${prefix}${START_MARKER}${END_MARKER}`, block);
+
+      expect(replaced).toBe(1);
+      expect(content).toBe(`${prefix}${START_MARKER}\n${block}\n${END_MARKER}`);
+      expect(replaceMarkers(content, block).content).toBe(content);
+    }
+  );
+
+  it('skips markers quoted as inline code', () => {
+    const prose = `Put the badge between \`${START_MARKER}\` and \`${END_MARKER}\`.\n\n`;
+
+    expect(replaceMarkers(prose, block)).toEqual({ content: prose, replaced: 0 });
+    expect(replaceMarkers(`${prose}${START_MARKER}\n${END_MARKER}\n`, block).content).toBe(
+      `${prose}${START_MARKER}\n${block}\n${END_MARKER}\n`
+    );
+  });
+
+  it('keeps the indentation of the end marker', () => {
+    const before = `  ${START_MARKER}\n  ${END_MARKER}\n`;
+    expect(replaceMarkers(before, block).content).toBe(`  ${START_MARKER}\n${block}\n  ${END_MARKER}\n`);
+  });
+
   it('tolerates indented markers', () => {
     const { replaced } = replaceMarkers(`  ${START_MARKER}\n  ${END_MARKER}\n`, block);
     expect(replaced).toBe(1);
