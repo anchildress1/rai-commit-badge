@@ -111,6 +111,18 @@ describe('score', () => {
     expect(result.displayed).toBe(90);
   });
 
+  it('drops the lines of a bot commit squashed in with attributed work', () => {
+    const squashed = commit('2026-01-01', `feat: pr (#7)\n\n* big\n\nGenerated-by: ${AI}\n\n* bump\n`, src(1000));
+    squashed.originals = [
+      { subject: 'big', churn: 100, human: false, bot: false },
+      { subject: 'bump', churn: 900, human: false, bot: true },
+    ];
+    const result = score([squashed, commit('2026-01-02', 'feat: by hand', src(100))]);
+
+    expect(result.churn).toBe(200);
+    expect(result.percent).toBeCloseTo(45, 6);
+  });
+
   it('drops the footerless bot commit while keeping the footered one', () => {
     const BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>';
     const result = score([

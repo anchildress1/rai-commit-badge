@@ -14,7 +14,7 @@ import { resolveWeight } from './groups.js';
  * attribution of the work it squashed.
  *
  * @param {Array<{sha: string, date: string, author: string, message: string, files: Array,
- *   originals?: Array<{subject: string, churn: number, human: boolean}>}>} commits
+ *   originals?: Array<{subject: string, churn: number, human: boolean, bot: boolean}>}>} commits
  * @param {{since?: string}} [options] `since` as `YYYY-MM-DD`
  * @returns {{attributed: boolean, percent: number, displayed: number, windowStart: string | null,
  *   commits: number, botCommits: number, windowCommits: number, attributedCommits: number,
@@ -25,8 +25,9 @@ export function score(commits, { since } = {}) {
   // commit is weighed once instead of twice
   const scored = commits
     .map((commit) => {
-      const resolved = resolveWeight(commit.message, commit.originals);
-      return { date: commit.date, author: commit.author, ...resolved, churn: countChurn(commit.files) };
+      const { counted, ...resolved } = resolveWeight(commit.message, commit.originals);
+      const churn = Math.round(countChurn(commit.files) * counted);
+      return { date: commit.date, author: commit.author, ...resolved, churn };
     })
     .filter((commit) => commit.weight !== null || !isKnownBotIdentity(commit.author));
   const botCommits = commits.length - scored.length;

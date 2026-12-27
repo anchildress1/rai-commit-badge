@@ -41,8 +41,8 @@ describe('attachOriginals', () => {
 
     // the lockfile is excluded per sub-commit, as it is everywhere else
     expect(commits[0].originals).toEqual([
-      { subject: 'fix: small', churn: 10, human: false },
-      { subject: 'feat: big', churn: 90, human: false },
+      { subject: 'fix: small', churn: 10, human: false, bot: false },
+      { subject: 'feat: big', churn: 90, human: false, bot: false },
     ]);
     const result = score(commits, { since: '2026-01-01' });
     expect(result.averagedCommits).toBe(0);
@@ -74,13 +74,13 @@ describe('attachOriginals', () => {
   });
 
   it.each([
-    ['a person', undefined, true],
-    ['a known bot', 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>', false],
-  ])('marks a footerless commit by %s', (_, author, human) => {
+    ['a person', undefined, { human: true, bot: false }],
+    ['a known bot', 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>', { human: false, bot: true }],
+  ])('marks a footerless commit by %s', (_, author, kind) => {
     const local = squashedRepo({ extra: { message: 'chore: bare', files: { 'src/z.js': 'z\n' }, author } });
     const [{ originals }] = attachOriginals(local, readCommits(local));
 
-    expect(originals[0]).toEqual({ subject: 'chore: bare', churn: 1, human });
+    expect(originals[0]).toEqual({ subject: 'chore: bare', churn: 1, ...kind });
   });
 
   it('never contacts origin when no squash mixes weights', () => {

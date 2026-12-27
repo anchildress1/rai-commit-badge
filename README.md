@@ -218,7 +218,7 @@ The colour tracks the score printed on the badge:
 
 Squash merging collapses a PR into one commit: several footers, one line count. GitHub keeps the PR's original commits at `refs/pull/<number>/head`, so the scorer fetches them and weighs each footer by the lines its own commit changed.
 
-Sub-commits are found by the `* ` bullets GitHub writes into a squash body — one unit each, whether or not it carries a footer. A sub-commit with no footer counts as human, at weight 0, the same as any other commit. Footerless bot commits are left out here too.
+Sub-commits are found by the `* ` bullets GitHub writes into a squash body — one unit each, whether or not it carries a footer. A sub-commit with no footer counts as human, at weight 0, the same as any other commit. Footerless bot commits are left out here too, along with their share of the squash's lines.
 
 | Merge strategy | Attribution                                   |
 | -------------- | --------------------------------------------- |

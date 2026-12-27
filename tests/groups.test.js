@@ -231,14 +231,43 @@ describe('resolveWeight', () => {
       expect(averaged).toBe(false);
     });
 
-    it.each([
-      ['a bot commit', [{ subject: 'other', churn: 500, human: false }]],
-      ['a list item from a commit body', []],
-    ])('does not count %s as human', (_, extra) => {
-      const originals = [{ subject: 'big', churn: 90, human: false }, ...extra];
-      const { weight, averaged } = resolveWeight(squash('other', `big\n\nGenerated-by: ${AI}`), originals);
-      expect(weight).toBe(0.9);
-      expect(averaged).toBe(false);
+    it('does not count a list item from a commit body as human', () => {
+      const originals = [{ subject: 'big', churn: 90, human: false }];
+      expect(resolveWeight(squash('other', `big\n\nGenerated-by: ${AI}`), originals)).toEqual({
+        weight: 0.9,
+        subCommits: 2,
+        averaged: false,
+        counted: 1,
+      });
+    });
+
+    describe('when one is a footerless bot commit', () => {
+      const withBot = squash('bump', `big\n\nGenerated-by: ${AI}`);
+      const bump = { subject: 'bump', churn: 30, human: false, bot: true };
+
+      it('leaves its lines out of the count', () => {
+        const originals = [bump, { subject: 'big', churn: 90, human: false }];
+        const { weight, averaged, counted } = resolveWeight(withBot, originals);
+        expect(weight).toBeCloseTo(0.9, 10);
+        expect(averaged).toBe(false);
+        expect(counted).toBeCloseTo(0.75, 10);
+      });
+
+      it('counts nothing when every countable line is its own', () => {
+        const originals = [bump, { subject: 'big', churn: 0, human: false }];
+        expect(resolveWeight(withBot, originals)).toMatchObject({ weight: 0.9, averaged: false, counted: 0 });
+      });
+
+      it.each([
+        ['another sub-commit has no match', withBot, [bump]],
+        [
+          'a person used the same subject',
+          squash('bump', 'bump', `big\n\nGenerated-by: ${AI}`),
+          [bump, { subject: 'bump', churn: 5, human: true }, { subject: 'big', churn: 90, human: false }],
+        ],
+      ])('counts every line and reports it when %s', (_, body, originals) => {
+        expect(resolveWeight(body, originals)).toMatchObject({ averaged: true, counted: 1 });
+      });
     });
 
     it('falls back to the plain mean when a repeated subject carries different weights', () => {
@@ -255,7 +284,7 @@ describe('resolveWeight', () => {
 
     it('does not report equal weights as averaged', () => {
       const equal = squash(`a\n\nGenerated-by: ${AI}`, `b\n\nGenerated-by: ${AI}`);
-      expect(resolveWeight(equal)).toEqual({ weight: 0.9, subCommits: 2, averaged: false });
+      expect(resolveWeight(equal)).toEqual({ weight: 0.9, subCommits: 2, averaged: false, counted: 1 });
     });
   });
 });

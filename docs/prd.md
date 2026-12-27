@@ -93,7 +93,7 @@ Squash concatenates every commit message, so one commit can carry several footer
 - Within a sub-commit → **max** weight
 - Across sub-commits → **mean**, weighted by the churn of each original commit
 - A sub-commit whose only RAI-keyed line is a non-AI `Co-authored-by` counts as **human**
-- A sub-commit with no RAI footer is **human**, at 0.00, the same as an unattributed commit outside a squash. Footerless bot commits are excluded, as they are there
+- A sub-commit with no RAI footer is **human**, at 0.00, the same as an unattributed commit outside a squash. Footerless bot commits are excluded, as they are there, and the squash's churn shrinks by their share of the original commits' churn
 - A squash with no RAI footer anywhere stays unattributed
 - Trailers GitHub appends below the `---------` rule describe the whole PR, so they credit no sub-commit. They count only when nothing else in the squash is attributed
 - `Authored-by` counts as attribution, at 0.00

@@ -19,7 +19,7 @@ const subjectOf = (message) => message.split(/\r?\n/, 1)[0].trim();
  * @param {string} cwd repository directory
  * @param {Array<{sha: string, message: string}>} commits as returned by `readCommits`
  * @returns {Array<object>} the same commits, squashes carrying
- *   `originals: Array<{subject: string, churn: number, human: boolean}>`
+ *   `originals: Array<{subject: string, churn: number, human: boolean, bot: boolean}>`
  * @throws {Error} when origin cannot be read — a score that moves with the network is
  *   worse than a failed run
  */
@@ -48,11 +48,16 @@ export function attachOriginals(cwd, commits) {
     const head = heads.get(pulls.get(commit.sha));
     if (!head) return commit;
     // the squash's own parent bounds the range; its history is what the PR was merged onto
-    const originals = readCommits(cwd, [head, `^${commit.sha}^@`]).map(({ author, message, files }) => ({
-      subject: subjectOf(message),
-      churn: countChurn(files),
-      human: resolveWeight(message).weight === null && !isKnownBotIdentity(author),
-    }));
+    const originals = readCommits(cwd, [head, `^${commit.sha}^@`]).map(({ author, message, files }) => {
+      const footerless = resolveWeight(message).weight === null;
+      const bot = isKnownBotIdentity(author);
+      return {
+        subject: subjectOf(message),
+        churn: countChurn(files),
+        human: footerless && !bot,
+        bot: footerless && bot,
+      };
+    });
     return { ...commit, originals };
   });
 }
