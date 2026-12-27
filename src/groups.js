@@ -202,13 +202,12 @@ export function resolveWeight(message, originals = []) {
   const listed = units
     .map(({ subject, weight }) => ({ subject, weight: weight ?? (isHuman(subject, originals) ? 0 : null) }))
     .filter(({ subject, weight }) => weight !== null || isBot(subject));
-  const isScored = (_, index) => listed[index].weight !== null;
-  const weights = listed.map(({ weight }) => weight).filter(isScored);
+  const weights = listed.map(({ weight }) => weight).filter((weight) => weight !== null);
 
   // equal weights average to themselves whatever the churn, so nothing needs looking up
   const needsChurn = listed.some(({ weight }) => weight !== listed[0].weight);
   const churns = needsChurn ? matchChurn(listed, originals) : null;
-  const known = churns?.filter(isScored) ?? [];
+  const known = churns?.filter((_, index) => listed[index].weight !== null) ?? [];
   const shares = sum(known) > 0 ? known : weights.map(() => 1);
 
   return {
