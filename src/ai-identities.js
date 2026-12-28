@@ -1,5 +1,5 @@
 // Known non-AI bots. Checked first, so no name or domain match can override it.
-// Never add translation, sync, or merge-queue bots: their commits hold human work.
+// Never add translation, sync, backport, or merge-queue bots: their commits hold human work.
 const NON_AI_IDENTITIES = [
   'action@github.com',
   'actions@github.com',
@@ -21,7 +21,6 @@ const NON_AI_IDENTITIES = [
   'ImgBotApp',
   'mend-bolt-for-github[bot]',
   'mend-for-github-com[bot]',
-  'mergify[bot]',
   'pre-commit-ci[bot]',
   'pyup-bot',
   'release-please[bot]',

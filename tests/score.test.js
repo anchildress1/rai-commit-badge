@@ -101,7 +101,7 @@ describe('score', () => {
 
   it('scores a bot-authored commit that carries a footer', () => {
     // squash merges can land under a merge bot's name
-    const BOT = 'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>';
+    const BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>';
     const result = score([commit('2026-01-01', `feat: squashed\n\nGenerated-by: ${AI}`, src(100), BOT)]);
 
     expect(result.botCommits).toBe(0);

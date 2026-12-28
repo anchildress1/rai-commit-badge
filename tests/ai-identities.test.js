@@ -172,6 +172,7 @@ describe('identities seen in 2026 commits', () => {
     'Hosted Weblate <hosted@weblate.org>',
     'copybara-service[bot] <56741989+copybara-service[bot]@users.noreply.github.com>',
     'github-merge-queue <118344674+github-merge-queue@users.noreply.github.com>',
+    'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>',
   ])('keeps the human work landed by %s', (value) => {
     expect(isKnownBotIdentity(value)).toBe(false);
   });
