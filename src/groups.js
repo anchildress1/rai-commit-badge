@@ -107,14 +107,19 @@ function splitSubCommits(lines) {
 /**
  * Decide whether a footerless sub-commit is human work.
  *
- * A bullet that matches no original is a list item from a commit body, not a commit.
+ * A bullet that matches no original is a list item from a commit body, unless a human
+ * original is missing from the list: then it may be that commit, renamed.
  *
  * @param {string} subject the sub-commit's subject
+ * @param {Array<{subject: string}>} units every sub-commit in the squash
  * @param {Array<{subject: string, human: boolean}>} originals the pull request's commits
  * @returns {boolean} true when it scores as a human commit
  */
-function isHuman(subject, originals) {
-  return originals.length === 0 || originals.some((original) => original.human && original.subject === subject);
+function isHuman(subject, units, originals) {
+  if (originals.length === 0) return true;
+  const matches = originals.filter((original) => original.subject === subject);
+  if (matches.length > 0) return matches.some(({ human }) => human);
+  return originals.some((original) => original.human && !units.some((unit) => unit.subject === original.subject));
 }
 
 /**
@@ -166,7 +171,7 @@ export function resolveWeight(message, originals = []) {
 
   const isBot = (subject) => originals.some((original) => original.bot && original.subject === subject);
   const listed = units
-    .map(({ subject, weight }) => ({ subject, weight: weight ?? (isHuman(subject, originals) ? 0 : null) }))
+    .map(({ subject, weight }) => ({ subject, weight: weight ?? (isHuman(subject, units, originals) ? 0 : null) }))
     .filter(({ subject, weight }) => weight !== null || isBot(subject));
   const weights = listed.map(({ weight }) => weight).filter((weight) => weight !== null);
 

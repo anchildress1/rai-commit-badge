@@ -236,6 +236,29 @@ describe('resolveWeight', () => {
       });
     });
 
+    it('falls back to the plain mean when a human commit was renamed in the squash', () => {
+      const originals = [
+        { subject: 'big', churn: 90, human: false },
+        { subject: 'by hand', churn: 10, human: true },
+      ];
+      expect(resolveWeight(squash(`big\n\nGenerated-by: ${AI}`, 'renamed'), originals)).toEqual({
+        weight: 0.45,
+        subCommits: 2,
+        averaged: true,
+        counted: 1,
+      });
+    });
+
+    it('still skips a list item when every human commit is listed', () => {
+      const originals = [
+        { subject: 'big', churn: 90, human: false },
+        { subject: 'by hand', churn: 10, human: true },
+      ];
+      const { weight, averaged } = resolveWeight(squash('a note', `big\n\nGenerated-by: ${AI}`, 'by hand'), originals);
+      expect(weight).toBeCloseTo(0.81, 10);
+      expect(averaged).toBe(false);
+    });
+
     describe('when one is a footerless bot commit', () => {
       const withBot = squash('bump', `big\n\nGenerated-by: ${AI}`);
       const bump = { subject: 'bump', churn: 30, human: false, bot: true };
