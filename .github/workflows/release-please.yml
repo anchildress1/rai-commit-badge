@@ -1,8 +1,8 @@
 name: Release Please
 
 # Two triggers, one file. release-please opens and lands the release PR on
-# push; the floating tags move only once a draft release is actually published,
-# because a draft carries no tag to point at.
+# push; the floating tags move only once the draft release is published, so
+# consumers on v1 never pick up an unpublished release.
 
 on:
   push:
@@ -11,6 +11,7 @@ on:
     types: [published]
   workflow_dispatch:
 
+# never cancel: a run killed between merge and tag strands the release PR
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
@@ -25,7 +26,8 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+      - name: Open or release the release PR
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           config-file: release-please-config.json
@@ -39,7 +41,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7.0.1
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
