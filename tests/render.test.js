@@ -38,8 +38,7 @@ describe('bandColor', () => {
   });
 
   it('falls back to the top band above the last threshold', () => {
-    // no weight reaches 100 today, so this only fires if WEIGHTS grows — and the
-    // badge rendering the wrong shade beats it throwing on the way to the README
+    // only reachable if WEIGHTS grows
     expect(bandColor(101)).toBe('C03070');
   });
 });
@@ -97,7 +96,6 @@ describe('replaceMarkers', () => {
   });
 
   it('preserves CRLF line endings instead of rewriting the whole file', () => {
-    // rejoining on \n would rewrite every line of a CRLF repo's README as a diff
     const before = `# Title\r\n${START_MARKER}\r\n![badge](old)\r\n${END_MARKER}\r\n`;
     const { content, replaced } = replaceMarkers(before, block);
 
@@ -107,8 +105,6 @@ describe('replaceMarkers', () => {
   });
 
   it('finds the markers when one unrelated line is CRLF', () => {
-    // splitting the whole file on \r\n leaves the LF lines glued together, so nothing
-    // trims to a bare marker and a README that plainly has the pair reports none
     const before = `| a | b |\r\n${START_MARKER}\n${END_MARKER}\n`;
     const { content, replaced } = replaceMarkers(before, block);
 
@@ -130,6 +126,96 @@ describe('replaceMarkers', () => {
 
   it('reports zero when the file has no markers', () => {
     expect(replaceMarkers('# Title\n', block)).toEqual({ content: '# Title\n', replaced: 0 });
+  });
+
+  it('replaces a pair sharing its line with other badges', () => {
+    const wrap = (body) =>
+      `[![CI](ci)](ci) <!-- prettier-ignore-start -->${START_MARKER}${body}${END_MARKER}<!-- prettier-ignore-end -->\n`;
+
+    expect(replaceMarkers(wrap('![badge](old)'), block)).toEqual({ content: wrap(block), replaced: 1 });
+    expect(replaceMarkers(wrap(' ![badge](old) '), block)).toEqual({ content: wrap(block), replaced: 1 });
+    expect(replaceMarkers(wrap(''), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
+  it.each(['', '<!-- prettier-ignore-start -->'])(
+    'moves the badge off a line that opens with a comment: %j',
+    (prefix) => {
+      // GitHub treats the whole line as raw HTML, so the image wouldn't render
+      const { content, replaced } = replaceMarkers(`${prefix}${START_MARKER}${END_MARKER}`, block);
+
+      expect(replaced).toBe(1);
+      expect(content).toBe(`${prefix}${START_MARKER}\n${block}\n${END_MARKER}`);
+      expect(replaceMarkers(content, block).content).toBe(content);
+    }
+  );
+
+  it('skips markers quoted as inline code', () => {
+    const prose = `Put the badge between \`${START_MARKER}\` and \`${END_MARKER}\`.\n\n`;
+
+    expect(replaceMarkers(prose, block)).toEqual({ content: prose, replaced: 0 });
+    expect(replaceMarkers(`${prose}${START_MARKER}\n${END_MARKER}\n`, block).content).toBe(
+      `${prose}${START_MARKER}\n${block}\n${END_MARKER}\n`
+    );
+  });
+
+  it.each([
+    ['text inside the span', `\`example ${START_MARKER}old${END_MARKER} here\``],
+    ['a double-backtick span', `\`\` a \` ${START_MARKER}old${END_MARKER} \`\``],
+  ])('skips a pair quoted with %s and fills the real one', (_, span) => {
+    const real = (body) => `${span}\n\n${START_MARKER}\n${body}\n${END_MARKER}\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it.each([
+    ['a backtick fence', '```md', '```'],
+    ['a tilde fence', '~~~', '~~~'],
+    ['a longer closing fence', '```', '`````'],
+    ['a fence holding a shorter one', '````md\n```', '````'],
+    ['a quoted fence', '> ```md', '> ```'],
+    ['a fence in a list', '- ```md', '  ```'],
+  ])('skips a pair inside %s and fills the real one', (_, open, close) => {
+    const fence = `${open}\nintro\n\nExample: ${START_MARKER}old${END_MARKER}\n${close}\n`;
+    const real = (body) => `${fence}\n[x] ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it('skips a pair inside a CRLF fence', () => {
+    const fence = `\`\`\`md\r\n\r\nExample: ${START_MARKER}old${END_MARKER}\r\n\`\`\`\r\n`;
+    const real = (body) => `${fence}\r\n[x] ${START_MARKER}${body}${END_MARKER}\r\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it('is not hidden by a fence that never closes', () => {
+    const wrap = (body) => `\`\`\`\n\n[x] ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(wrap('old'), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
+  it.each(['a stray ` backtick\n\n', 'an escaped \\` backtick '])('is not hidden by %j', (before) => {
+    const wrap = (body) => `${before}and ${START_MARKER}${body}${END_MARKER} another \` one\n`;
+    expect(replaceMarkers(wrap('old'), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
+  it.each([
+    ['> ', '> '],
+    ['- ', '  '],
+    ['1. ', '   '],
+    ['> - ', '>   '],
+  ])('keeps the badge inside a container opened by %j', (open, rest) => {
+    const filled = `${open}${START_MARKER}\n${rest}${block}\n${rest}${END_MARKER}\n`;
+
+    expect(replaceMarkers(`${open}${START_MARKER}${END_MARKER}\n`, block).content).toBe(filled);
+    expect(replaceMarkers(filled.replace(block, 'old'), block).content).toBe(filled);
+    expect(replaceMarkers(filled, block).content).toBe(filled);
+  });
+
+  it('leaves a pair inline after emphasis, which is not a list bullet', () => {
+    const wrap = (body) => `**Stats** ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(wrap(''), block).content).toBe(wrap(block));
+  });
+
+  it('keeps the indentation of the end marker', () => {
+    const before = `  ${START_MARKER}\n  ${END_MARKER}\n`;
+    expect(replaceMarkers(before, block).content).toBe(`  ${START_MARKER}\n  ${block}\n  ${END_MARKER}\n`);
   });
 
   it('tolerates indented markers', () => {

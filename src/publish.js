@@ -14,8 +14,7 @@ const PR_BODY = [
 /**
  * Build the commit message for a badge update.
  *
- * Subject only: every RAI footer declares AI involvement this action never has,
- * and a bot cannot meaningfully sign off on itself.
+ * Subject only: the bot has no AI involvement to declare.
  *
  * @param {number} displayed the displayed integer percentage
  * @param {boolean} attributed whether the window held countable churn
@@ -59,14 +58,11 @@ export function commitToBadgeBranch({ cwd, path, message, base, wasTracked, run 
   run(['checkout', '-B', branch], cwd);
   try {
     run(['add', '--', path], cwd);
-    // identity passed per-command rather than written to the repo config: a later
-    // step committing without setting its own would inherit the bot's, and this
-    // action excludes bot-authored commits from scoring — poisoning its own input
+    // not written to git config, or later steps would commit as the bot and go unscored
     const identity = ['-c', `user.name=${COMMITTER_NAME}`, '-c', `user.email=${COMMITTER_EMAIL}`];
     run([...identity, 'commit', '--only', '-m', message, '--', path], cwd);
     committed = true;
-    // the branch is machine-owned and rebuilt from base every run, so the push
-    // has to clobber whatever the previous run left behind
+    // rebuilt from base every run, so the push has to overwrite the last one
     run(['push', '--force', 'origin', `HEAD:refs/heads/${branch}`], cwd);
   } catch (error) {
     operationError = error;
@@ -82,9 +78,7 @@ export function commitToBadgeBranch({ cwd, path, message, base, wasTracked, run 
     }
   }
 
-  // every later step in the job shares this checkout, and leaving it on the
-  // badge branch silently retargets them. Restored on the failure path too,
-  // where the caller is about to surface an error someone will debug from here.
+  // later steps share this checkout, so return it to base even after a failure
   let checkoutError = null;
   try {
     run(['checkout', base], cwd);
@@ -94,7 +88,7 @@ export function commitToBadgeBranch({ cwd, path, message, base, wasTracked, run 
 
   if (operationError) {
     if (checkoutError) {
-      // the push or commit that actually failed is the half worth debugging
+      // warn only, so the original error is the one thrown
       core.warning(`Could not restore the ${base} checkout: ${checkoutError.message}`);
     }
     throw operationError;
@@ -162,8 +156,7 @@ export async function ensurePullRequest({
   const open = await request(fetchImpl, `${apiUrl}/repos/${owner}/${repo}/pulls?${query}`, { headers });
   if (open?.length) {
     const [existing] = open;
-    // the branch was rebuilt with a fresh score, so a title left over from the
-    // previous run advertises a percentage the diff no longer contains
+    // the old title may show an outdated score
     if (existing.title !== title) {
       await request(fetchImpl, `${apiUrl}/repos/${owner}/${repo}/pulls/${existing.number}`, {
         method: 'PATCH',
@@ -179,8 +172,6 @@ export async function ensurePullRequest({
     headers: json,
     body: JSON.stringify({ title, head: branch, base, body: PR_BODY }),
   });
-  // a 2xx with no body leaves nothing to report; the branch is already pushed, so
-  // say which half landed rather than dying on a property of null
   if (!created?.number) {
     throw new Error(`GitHub accepted the pull request for ${branch} but returned no number — the branch is pushed.`);
   }

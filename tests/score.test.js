@@ -91,6 +91,17 @@ describe('score', () => {
     expect(result.displayed).toBe(90);
   });
 
+  it('drops a Dependabot bump that Mergify backported', () => {
+    const MERGIFY = 'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>';
+    const bump = 'chore: bump x (backport #1) (#2)\n\nCo-authored-by: dependabot[bot] <support@github.com>';
+    const result = score([
+      commit('2026-01-01', `feat: a\n\nGenerated-by: ${AI}`, src(10)),
+      commit('2026-01-02', bump, src(500), MERGIFY),
+    ]);
+    expect(result.botCommits).toBe(1);
+    expect(result.churn).toBe(10);
+  });
+
   it('reports no attribution when only bot commits exist', () => {
     const BOT = 'release-please[bot] <example@example.com>';
     const result = score([commit('2026-01-01', 'chore: release main', src(100), BOT)]);
@@ -100,15 +111,26 @@ describe('score', () => {
   });
 
   it('scores a bot-authored commit that carries a footer', () => {
-    // a squash merge lands under the merge bot but holds the attribution of the
-    // branch it squashed, so dropping it would erase real AI churn
-    const BOT = 'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>';
+    // squash merges can land under a merge bot's name
+    const BOT = 'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>';
     const result = score([commit('2026-01-01', `feat: squashed\n\nGenerated-by: ${AI}`, src(100), BOT)]);
 
     expect(result.botCommits).toBe(0);
     expect(result.commits).toBe(1);
     expect(result.attributedCommits).toBe(1);
     expect(result.displayed).toBe(90);
+  });
+
+  it('drops the lines of a bot commit squashed in with attributed work', () => {
+    const squashed = commit('2026-01-01', `feat: pr (#7)\n\n* big\n\nGenerated-by: ${AI}\n\n* bump\n`, src(1000));
+    squashed.originals = [
+      { subject: 'big', churn: 100, human: false, bot: false },
+      { subject: 'bump', churn: 900, human: false, bot: true },
+    ];
+    const result = score([squashed, commit('2026-01-02', 'feat: by hand', src(100))]);
+
+    expect(result.churn).toBe(200);
+    expect(result.percent).toBeCloseTo(45, 6);
   });
 
   it('drops the footerless bot commit while keeping the footered one', () => {
@@ -129,8 +151,6 @@ describe('score', () => {
   });
 
   it('counts a squash whose sub-commits are not all attributed', () => {
-    // counted off attributed paragraphs, this reported zero squashes while
-    // averaging one commit's footer across three commits' churn
     const squashed = `* a\n\nGenerated-by: ${AI}\n\n* b\n\n* c`;
     expect(score([commit('2026-01-01', squashed, src(10))]).squashedCommits).toBe(1);
   });
@@ -177,7 +197,7 @@ describe('score', () => {
   });
 
   it('rounds to the displayed integer at the band boundary', () => {
-    // 66.6% raw sits in the shared band, but the badge prints 67 and must read AI-led
+    // 66.6% prints as 67, so it must read AI-led
     const result = score([
       commit('2026-01-01', `feat: a\n\nGenerated-by: ${AI}`, src(74)),
       commit('2026-01-02', 'chore: none', src(26)),

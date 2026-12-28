@@ -11,7 +11,8 @@ const scored = {
   botCommits: 2,
   windowCommits: 8,
   attributedCommits: 4,
-  squashedCommits: 1,
+  squashedCommits: 3,
+  averagedCommits: 1,
   churn: 200,
 };
 
@@ -27,6 +28,10 @@ describe('buildSummary', () => {
     expect(build(scored)).toContain('| Attributed commits | 4 (50.0%) |');
   });
 
+  it('separates averaged squashes from the ones weighed by lines changed', () => {
+    expect(build(scored)).toContain('| Squashed commits | 3 — 1 averaged without per-commit line counts |');
+  });
+
   it('reports zero percent rather than dividing by an empty window', () => {
     const empty = { ...scored, windowCommits: 0, attributedCommits: 0 };
     expect(build(empty)).toContain('0 (0.0%)');
@@ -38,8 +43,7 @@ describe('buildSummary', () => {
   });
 
   it('names the empty window when since overshot the history', () => {
-    // the footers exist, they are just older than the window — blaming a missing
-    // one sends someone hunting for a footer that is already there
+    // the footers exist but are older than the window
     const overshot = {
       ...scored,
       attributed: false,
@@ -66,7 +70,7 @@ describe('buildSummary', () => {
   });
 
   it('separates a missing file from a file without markers', () => {
-    // both land on replaced === 0 and they need different fixes
+    // missing file and missing markers need different fixes
     expect(build(scored, { replaced: 0, missing: true })).toContain('### `README.md` not found');
     expect(build(scored, { replaced: 0, missing: false })).toContain('### No markers in `README.md`');
   });

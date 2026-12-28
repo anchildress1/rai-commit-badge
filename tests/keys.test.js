@@ -26,8 +26,7 @@ describe('sameUniqueKeys', () => {
 });
 
 describe('WEIGHTS', () => {
-  // a key without a weight goes undefined -> NaN mean -> `?? 0` misses it -> TypeError
-  // in bandColor. check-key-parity guards this too, but only behind a network fetch.
+  // a key without a weight turns the score into NaN
   it.each(AI_ATTRIBUTION_KEYS)('carries a numeric weight for %s', (key) => {
     expect(typeof WEIGHTS[key.toLowerCase()]).toBe('number');
   });

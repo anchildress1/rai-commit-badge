@@ -12,8 +12,7 @@ const AI = 'Claude Opus 5 <noreply@anthropic.com>';
 const HUMAN = 'Jane Doe <jane@example.com>';
 const README = `# Fixture\n\n${START_MARKER}\n${END_MARKER}\n`;
 
-// core.summary memoises the resolved path on first write, so every test in this
-// file has to share one file and truncate it rather than take a fresh temp path.
+// core.summary remembers its first path, so every test shares one file
 let summaryPath;
 
 beforeAll(() => {
@@ -64,10 +63,7 @@ afterAll(cleanup);
 const summary = () => readFileSync(summaryPath, 'utf8');
 
 /**
- * Read the badged file off the badge branch.
- *
- * The run hands the checkout back on base, so the working tree holds base's copy —
- * the badge only ever lives on the branch and in the pull request it opens.
+ * Read the badged file off the badge branch, the only place the badge is written.
  */
 function badgedFile(dir, path = 'README.md') {
   return git(['show', `${BADGE_BRANCH}:${path}`], dir);
@@ -221,8 +217,7 @@ describe('run', () => {
   });
 
   it('skips the commit when the badge is byte-identical', async () => {
-    // capture the exact markdown a fresh score produces, then seed a second repo's
-    // base with it already committed — as if the badge PR had already been merged
+    // seed a repo whose base already has the current badge
     const { local: scratch } = repoWithRemote();
     await run({ cwd: scratch, fetchImpl: fakeFetch() });
     const badged = badgedFile(scratch);
@@ -320,8 +315,7 @@ describe('run', () => {
   });
 
   it('refuses a readme that escapes through a symlink', async () => {
-    // resolve() is lexical, so this stays inside cwd on paper while the write follows
-    // the link out of the workspace
+    // looks contained, but the link points outside the workspace
     const { local } = repoWithRemote();
     const outside = join(mkdtempSync(join(tmpdir(), 'rai-badge-outside-')), 'OUT.md');
     writeFileSync(outside, README);
@@ -333,8 +327,7 @@ describe('run', () => {
   });
 
   it('badges through a symlink that stays inside the workspace', async () => {
-    // the write follows the link; staging the input path instead would stage an
-    // unchanged symlink and fail the commit with the rewritten file left in the tree
+    // git has to stage the link's target, not the link
     const { local } = repoWithRemote();
     writeFileSync(join(local, 'docs.md'), README);
     symlinkSync('docs.md', join(local, 'LINK.md'));
@@ -370,8 +363,7 @@ describe('run', () => {
   });
 
   it('fails rather than skipping the badge when the target cannot be read', async () => {
-    // a directory reads as EISDIR, not ENOENT — an unreadable target must not
-    // report success with the badge quietly left alone
+    // a directory fails with EISDIR, not ENOENT
     const { local } = repoWithRemote();
     mkdirSync(join(local, 'adirectory.md'), { recursive: true });
     process.env.INPUT_README = 'adirectory.md';
