@@ -36,20 +36,24 @@ const NON_AI_IDENTITIES = [
   'support@dependabot.com',
 ];
 
-// Tool names. Bare `Amp`, `Oz`, `Cody`, `Devin`, `Jules`, and `Continue` are left out
+// Tool names. Bare `Amp`, `Oz`, `Cody`, `Devin`, `Jules`, `Tembo`, and `Continue` are left out
 // because they are also common words or people's names; their bot handles and domains
 // cover them.
 const AI_NAMES = [
   'aider',
+  'amazon-q-developer',
   'ampcode',
   'anthropic-code-agent',
   'Antigravity',
   'Augment Agent',
+  'augmentcode',
+  'capy-ai',
   'ChatGPT',
   'Claude',
   'claude[bot]',
   'Cline',
   'Codeium',
+  'codegen-sh',
   'CodeRabbit',
   'coderabbitai',
   'Codex',
@@ -72,9 +76,11 @@ const AI_NAMES = [
   'kiloconnect',
   'Kiro',
   'kiro-agent',
+  'lovable-dev',
   'Mastra Code',
   'Mistral Vibe',
   'Ona',
+  'open-swe',
   'opencode',
   'OpenHands',
   'oz-agent',
@@ -82,8 +88,10 @@ const AI_NAMES = [
   'Qwen',
   'Roo Code',
   'seer-by-sentry',
+  'sourcery-ai',
   'SWE-agent',
   'Tabnine',
+  'tembo[bot]',
   'Verdent',
   'Windsurf',
   'Zencoder',

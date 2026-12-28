@@ -130,6 +130,15 @@ describe('identities seen in 2026 commits', () => {
     'Mastra Code <noreply@mastra.ai>',
     'Mistral Vibe <vibe@mistral.ai>',
     'Qwen-Coder <qwen-coder@alibabacloud.com>',
+    'amazon-q-developer[bot] <208079219+amazon-q-developer[bot]@users.noreply.github.com>',
+    'augmentcode[bot] <185243770+augmentcode[bot]@users.noreply.github.com>',
+    'capy-ai[bot] <230910855+capy-ai[bot]@users.noreply.github.com>',
+    'codegen-sh[bot] <131295404+codegen-sh[bot]@users.noreply.github.com>',
+    'gpt-engineer-app[bot] <159125892+gpt-engineer-app[bot]@users.noreply.github.com>',
+    'lovable-dev[bot] <159125892+lovable-dev[bot]@users.noreply.github.com>',
+    'open-swe[bot] <open-swe@users.noreply.github.com>',
+    'sourcery-ai[bot] <sourcery-ai[bot]@users.noreply.github.com>',
+    'tembo[bot] <208362400+tembo[bot]@users.noreply.github.com>',
   ])('reads %s as an AI tool', (value) => {
     expect(isKnownAiIdentity(value)).toBe(true);
     expect(isKnownBotIdentity(value)).toBe(false);
