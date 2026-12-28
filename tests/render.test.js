@@ -166,6 +166,30 @@ describe('replaceMarkers', () => {
     expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
   });
 
+  it.each([
+    ['a backtick fence', '```md', '```'],
+    ['a tilde fence', '~~~', '~~~'],
+    ['a longer closing fence', '```', '`````'],
+    ['a fence holding a shorter one', '````md\n```', '````'],
+    ['a quoted fence', '> ```md', '> ```'],
+    ['a fence in a list', '- ```md', '  ```'],
+  ])('skips a pair inside %s and fills the real one', (_, open, close) => {
+    const fence = `${open}\nintro\n\nExample: ${START_MARKER}old${END_MARKER}\n${close}\n`;
+    const real = (body) => `${fence}\n[x] ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it('skips a pair inside a CRLF fence', () => {
+    const fence = `\`\`\`md\r\n\r\nExample: ${START_MARKER}old${END_MARKER}\r\n\`\`\`\r\n`;
+    const real = (body) => `${fence}\r\n[x] ${START_MARKER}${body}${END_MARKER}\r\n`;
+    expect(replaceMarkers(real('old'), block)).toEqual({ content: real(block), replaced: 1 });
+  });
+
+  it('is not hidden by a fence that never closes', () => {
+    const wrap = (body) => `\`\`\`\n\n[x] ${START_MARKER}${body}${END_MARKER}\n`;
+    expect(replaceMarkers(wrap('old'), block)).toEqual({ content: wrap(block), replaced: 1 });
+  });
+
   it.each(['a stray ` backtick\n\n', 'an escaped \\` backtick '])('is not hidden by %j', (before) => {
     const wrap = (body) => `${before}and ${START_MARKER}${body}${END_MARKER} another \` one\n`;
     expect(replaceMarkers(wrap('old'), block)).toEqual({ content: wrap(block), replaced: 1 });

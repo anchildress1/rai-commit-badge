@@ -65,6 +65,30 @@ const CODE_SPAN = /(?<![`\\])(`+)(?!`)(?:(?!\n\s*\n)[^])*?(?<!`)\1(?!`)/g;
 // Blockquote and list markers at the start of a line.
 const CONTAINER = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t]))*[ \t]*/;
 
+// A backtick after the opening run makes it a code span, not a fence.
+const FENCE = /^(?:`{3,}(?!.*`)|~{3,})/;
+
+/** Blank out closed code fences, keeping every index valid. */
+function blankFences(content) {
+  const lines = content.split(/(?<=\n)/);
+  let fence = null;
+  let start = 0;
+
+  for (const [index, line] of lines.entries()) {
+    if (fence === null) {
+      fence = FENCE.exec(line.replace(CONTAINER, ''))?.[0] ?? null;
+      start = index;
+      continue;
+    }
+    const text = line.replace(/^[ \t>]+/, '').trimEnd();
+    if (text.length >= fence.length && text === fence[0].repeat(text.length)) {
+      for (let i = start; i <= index; i += 1) lines[i] = lines[i].replaceAll(/[^\r\n]/g, ' ');
+      fence = null;
+    }
+  }
+  return lines.join('');
+}
+
 /**
  * Replace the body of the marker pair with `block`.
  *
@@ -74,7 +98,7 @@ const CONTAINER = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t]))*[ \t]*/;
  */
 export function replaceMarkers(content, block) {
   // skip markers quoted in code; equal-length blanks keep the indexes valid
-  const match = MARKER_PAIR.exec(content.replaceAll(CODE_SPAN, (span) => ' '.repeat(span.length)));
+  const match = MARKER_PAIR.exec(blankFences(content).replaceAll(CODE_SPAN, (span) => ' '.repeat(span.length)));
   if (!match) return { content, replaced: 0 };
 
   const start = match.index + START_MARKER.length;
