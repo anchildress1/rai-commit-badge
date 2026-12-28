@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/anchildress1/rai-commit-badge/compare/v1.1.0...v1.2.0) (2026-12-28)
+
+
+### Features
+
+* Weigh squashes by lines changed and find inline badge markers ([#65](https://github.com/anchildress1/rai-commit-badge/issues/65)) ([df872ff](https://github.com/anchildress1/rai-commit-badge/commit/df872ffd6d42152a86fc2b339f2b5fa39a2cb532))
+
+
+### Bug Fixes
+
+* Bump vitest to 4.1.11 for the @vitest/mocker path traversal fix ([#32](https://github.com/anchildress1/rai-commit-badge/issues/32)) ([4123733](https://github.com/anchildress1/rai-commit-badge/commit/41237330221d32cb91a39a6986cc4b3e5db6020e))
+
+
+### Documentation
+
+* Update AI attribution badge to 89% ([#8](https://github.com/anchildress1/rai-commit-badge/issues/8)) ([981d4f2](https://github.com/anchildress1/rai-commit-badge/commit/981d4f290aaf4462b5a948e7e90d444d0b4e3c05))
+* Update AI attribution badge to 90% ([#66](https://github.com/anchildress1/rai-commit-badge/issues/66)) ([5fd6149](https://github.com/anchildress1/rai-commit-badge/commit/5fd6149bab8ae509f79c6f3567e30e4b7d6445bf))
+
 ## [1.1.0](https://github.com/anchildress1/rai-commit-badge/compare/v1.0.0...v1.1.0) (2026-08-20)
 
 
