@@ -41,8 +41,8 @@ describe('attachOriginals', () => {
 
     // the lockfile is excluded per sub-commit, as it is everywhere else
     expect(commits[0].originals).toEqual([
-      { subject: 'fix: small', churn: 10, human: false, bot: false },
-      { subject: 'feat: big', churn: 90, human: false, bot: false },
+      { subject: 'fix: small', churn: 10, human: false, bot: false, nested: false },
+      { subject: 'feat: big', churn: 90, human: false, bot: false, nested: false },
     ]);
     const result = score(commits, { since: '2026-01-01' });
     expect(result.averagedCommits).toBe(0);
@@ -87,7 +87,15 @@ describe('attachOriginals', () => {
     const local = squashedRepo({ extra: { message, files: { 'src/z.js': 'z\n' }, author } });
     const [{ originals }] = attachOriginals(local, readCommits(local));
 
-    expect(originals[0]).toEqual({ subject: 'chore: bare', churn: 1, ...kind });
+    expect(originals[0]).toEqual({ subject: 'chore: bare', churn: 1, nested: false, ...kind });
+  });
+
+  it('marks an original that is itself a squash', () => {
+    const message = `feat: inner (#5)\n\n* a\n\nGenerated-by: ${AI}\n\n* b\n\nGenerated-by: ${AI}`;
+    const local = squashedRepo({ extra: { message, files: { 'src/z.js': 'z\n' } } });
+    const [{ originals }] = attachOriginals(local, readCommits(local));
+
+    expect(originals.map(({ nested }) => nested)).toEqual([true, false, false]);
   });
 
   it('never contacts origin when no squash mixes weights', () => {

@@ -108,17 +108,19 @@ function splitSubCommits(lines) {
  * Decide whether a footerless sub-commit is human work.
  *
  * A bullet that matches no original is a list item from a commit body, unless a human
- * original is missing from the list: then it may be that commit, renamed.
+ * original is missing from the list: then it may be that commit, renamed. The title of a
+ * nested squash doesn't count either; its own sub-commits carry the footers.
  *
  * @param {string} subject the sub-commit's subject
  * @param {Array<{subject: string}>} units every sub-commit in the squash
- * @param {Array<{subject: string, human: boolean}>} originals the pull request's commits
+ * @param {Array<{subject: string, human: boolean, bot: boolean, nested: boolean}>} originals the
+ *   pull request's commits
  * @returns {boolean} true when it scores as a human commit
  */
 function isHuman(subject, units, originals) {
   if (originals.length === 0) return true;
   const matches = originals.filter((original) => original.subject === subject);
-  if (matches.length > 0) return matches.some(({ human }) => human);
+  if (matches.length > 0) return matches.some(({ human, bot, nested }) => human || !(bot || nested));
   return originals.some((original) => original.human && !units.some((unit) => unit.subject === original.subject));
 }
 
@@ -154,8 +156,8 @@ function matchChurn(listed, originals) {
  * match. No footer counts as human, at 0; footerless bot commits are left out.
  *
  * @param {string} message the full commit message body
- * @param {Array<{subject: string, churn: number, human: boolean, bot: boolean}>} [originals]
- *   the commits a squash collapsed
+ * @param {Array<{subject: string, churn: number, human: boolean, bot: boolean, nested: boolean}>}
+ *   [originals] the commits a squash collapsed
  * @returns {{weight: number | null, subCommits: number, averaged: boolean, counted: number}}
  *   null weight when nothing is attributed; `averaged` when churn was needed but unknown;
  *   `counted` is the fraction of the commit's churn that is not a bot's

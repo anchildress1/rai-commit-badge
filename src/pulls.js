@@ -16,7 +16,8 @@ const subjectOf = (message) => message.split(/\r?\n/, 1)[0].trim();
  * @param {string} cwd repository directory
  * @param {Array<{sha: string, message: string}>} commits as returned by `readCommits`
  * @returns {Array<object>} the same commits, squashes carrying
- *   `originals: Array<{subject: string, churn: number, human: boolean, bot: boolean}>`
+ *   `originals: Array<{subject: string, churn: number, human: boolean, bot: boolean,
+ *   nested: boolean}>`
  * @throws {Error} when origin cannot be read, so the score never depends on the network
  */
 export function attachOriginals(cwd, commits) {
@@ -45,13 +46,15 @@ export function attachOriginals(cwd, commits) {
     if (!head) return commit;
     // everything the PR added on top of the squash's parent
     const originals = readCommits(cwd, [head, `^${commit.sha}^@`]).map(({ author, message, files }) => {
-      const footerless = resolveWeight(message).weight === null;
+      const { weight, subCommits } = resolveWeight(message);
+      const footerless = weight === null;
       const bot = isBotCommit({ author, message });
       return {
         subject: subjectOf(message),
         churn: countChurn(files),
         human: footerless && !bot,
         bot: footerless && bot,
+        nested: subCommits > 1,
       };
     });
     return { ...commit, originals };

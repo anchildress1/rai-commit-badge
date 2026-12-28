@@ -236,6 +236,25 @@ describe('resolveWeight', () => {
       });
     });
 
+    it('counts a commit as human when its footer was removed in the squash', () => {
+      const originals = [
+        { subject: 'small', churn: 10, human: false, bot: false },
+        { subject: 'big', churn: 90, human: false, bot: false },
+      ];
+      const { weight, averaged } = resolveWeight(squash(`small\n\nGenerated-by: ${AI}`, 'big'), originals);
+      expect(weight).toBeCloseTo(0.09, 10);
+      expect(averaged).toBe(false);
+    });
+
+    it('does not count the title of a squash inside the squash as human', () => {
+      const originals = [
+        { subject: 'inner pr (#8)', churn: 90, human: false, bot: false, nested: true },
+        { subject: 'big', churn: 10, human: false, bot: false, nested: false },
+      ];
+      const message = squash(`big\n\nGenerated-by: ${AI}`, 'inner pr (#8)', `inner\n\nGenerated-by: ${AI}`);
+      expect(resolveWeight(message, originals)).toMatchObject({ weight: 0.9, averaged: false });
+    });
+
     it('falls back to the plain mean when a human commit was renamed in the squash', () => {
       const originals = [
         { subject: 'big', churn: 90, human: false },

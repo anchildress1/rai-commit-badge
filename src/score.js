@@ -10,7 +10,7 @@ import { resolveWeight } from './groups.js';
  * footer stays, because squash merges can land under a merge bot's name.
  *
  * @param {Array<{sha: string, date: string, author: string, message: string, files: Array,
- *   originals?: Array<{subject: string, churn: number, human: boolean, bot: boolean}>}>} commits
+ *   originals?: Array<{subject: string, churn: number, human: boolean, bot: boolean, nested: boolean}>}>} commits
  * @param {{since?: string}} [options] `since` as `YYYY-MM-DD`
  * @returns {{attributed: boolean, percent: number, displayed: number, windowStart: string | null,
  *   commits: number, botCommits: number, windowCommits: number, attributedCommits: number,
