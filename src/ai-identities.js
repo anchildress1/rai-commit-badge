@@ -1,5 +1,4 @@
-// Bots confirmed not to be AI authorship. Checked first and short-circuits, so a
-// handle here can never be rescued by a name or domain match.
+// Known non-AI bots. Checked first, so no name or domain match can override it.
 const NON_AI_IDENTITIES = [
   'all-contributors-bot',
   'codecov[bot]',
@@ -17,13 +16,9 @@ const NON_AI_IDENTITIES = [
   'stale[bot]',
 ];
 
-// Tool names — the stronger signal. `copilot@github.com` and `noreply@google.com`
-// are AI trailers on domains thousands of humans also send from, so only the name
-// separates them.
-//
-// Bare `Amp`, `Oz`, `Cody`, `Devin`, `Jules`, and `Continue` are deliberately
-// absent: each is a common word or human given name, and matching them would
-// score real people as tools. Their bot handles and vendor domains cover them.
+// Tool names. Bare `Amp`, `Oz`, `Cody`, `Devin`, `Jules`, and `Continue` are left out
+// because they are also common words or people's names; their bot handles and domains
+// cover them.
 const AI_NAMES = [
   'aider',
   'ampcode',
@@ -62,17 +57,8 @@ const AI_NAMES = [
   'Zencoder',
 ];
 
-// Vendor domains — the weaker signal, and the reason the list is short. Tools
-// invent a fresh address most runs: Verdent alone has signed from twelve domains
-// including `anthropic.com`, so a domain can name the wrong vendor and still be
-// AI. It carries the trailers no name reaches, such as
-// `Nameless <noreply@anthropic.com>`.
-//
-// The tradeoff is deliberate: some of these are vendor corporate domains, so an
-// employee of that vendor co-authoring by hand reads as a tool. That is rarer
-// than an unrecognised tool name on a vendor address, which is what this catches.
-// Keep the list to domains that exist to serve a tool; a general host such as
-// `gmail.com` or `users.noreply.github.com` would misread everyone.
+// Vendor domains, for trailers whose name isn't recognised. A vendor's human employees
+// will match too. Never add a general host such as `gmail.com`.
 const AI_EMAIL_DOMAINS = new Set([
   'aider.chat',
   'all-hands.dev',
@@ -87,34 +73,27 @@ const AI_EMAIL_DOMAINS = new Set([
   'ona.com',
   'opencode.ai',
   'verdent.ai',
-  // Warp signs as `Oz <oz-agent@warp.dev>` — the handle lives in the address, so
-  // the display name alone never identifies it
+  // signs as `Oz <oz-agent@warp.dev>`
   'warp.dev',
 ]);
 
 const escape = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
-// Boundaries are alphanumeric rather than \b so a term carrying `[bot]`, a
-// hyphen, or a version number still matches on its own terms.
+// Not \b, which fails next to the brackets in `[bot]`.
 const matcher = (term) => new RegExp(`(?<![a-z0-9])${escape(term)}(?![a-z0-9])`, 'i');
 
-// Tool names that are also human given names. A bare trailer still reads as the
-// tool, because most tools omit an address entirely, but once an address is
-// present the domain has to agree — `Ona Petrauskaite <ona.p@gmail.com>` is a
-// person. `Junie` carries no vendor domain here yet, so an addressed Junie reads
-// as human until one is confirmed; that is the safer of the two errors.
+// Tools that share a human name. With an address present, the domain has to match too:
+// `Ona Petrauskaite <ona.p@gmail.com>` is a person.
 const AMBIGUOUS_AI_NAMES = new Set(['Claude', 'Junie', 'Kiro', 'Ona']);
 
 const NON_AI_MATCHERS = NON_AI_IDENTITIES.map(matcher);
 const AI_NAME_MATCHERS = AI_NAMES.map(matcher);
 const ADDRESSED_AI_NAME_MATCHERS = AI_NAMES.filter((name) => !AMBIGUOUS_AI_NAMES.has(name)).map(matcher);
 const CLAUDE_PREFIX = /^Claude(?=[^a-z0-9]|$)/i;
-// Anthropic product and model-family names, so `Claude Opus 5` reads as a tool
-// where a bare `Claude` reads as a person. Tracks the names, not the versions.
+// `Claude Opus 5` is a tool; a bare `Claude` with an address may be a person.
 const CLAUDE_TOOL_MATCHERS = ['Code', 'Fable', 'Haiku', 'Opus', 'Sonnet'].map(matcher);
 
-// anchored, and `<` excluded from the class: unanchored `<([^>]*)>` retries at
-// every `<` in a value that never closes, which is quadratic on commit text
+// anchored, with `<` excluded, to avoid quadratic backtracking
 const ADDRESS = /<([^<>]*)>[^<>]*$/;
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
@@ -125,10 +104,8 @@ function trimTrailingBackslashes(text) {
 }
 
 /**
- * Split a footer value into its display name and email domain.
- *
- * Real trailers are messier than `Name <email>`: many carry no address at all,
- * some omit the space before `<`, and some put a URL in the address slot.
+ * Split a footer value into its display name and email domain. Real trailers often have
+ * no address, or a URL in its place.
  *
  * @param {string} value the footer value
  * @returns {{raw: string, name: string, domain: string}} the trimmed value, the
@@ -139,8 +116,7 @@ export function parseIdentity(value) {
   const raw = value.trim();
   const found = ADDRESS.exec(raw);
 
-  // a trailing backslash turns up where a URL was pasted into the address slot.
-  // trimmed by hand — `/\\+$/` backtracks quadratically on a run of backslashes
+  // a pasted URL can leave trailing backslashes; `/\\+$/` would backtrack quadratically
   const address = found ? trimTrailingBackslashes(found[1].trim()) : '';
   const domain = EMAIL.test(address) ? address.split('@').pop().toLowerCase() : '';
   const name = found ? raw.slice(0, found.index).trim() : raw;
@@ -149,11 +125,8 @@ export function parseIdentity(value) {
 }
 
 /**
- * Decide whether an identity belongs to a known non-AI bot.
- *
- * Automation — release-please, dependabot, this action's own committer — carries
- * no RAI footer of its own, so its commits score as unattributed churn if scored
- * at all. This is how a caller identifies them for exclusion instead.
+ * Decide whether an identity belongs to a known non-AI bot, so its footerless commits can
+ * be left out of the score.
  *
  * @param {string} value the identity, as `Name <email>`
  * @returns {boolean} true when the identity is on the bot denylist
@@ -176,8 +149,7 @@ export function isKnownAiIdentity(value) {
 
   if (NON_AI_MATCHERS.some((m) => m.test(raw))) return false;
 
-  // A name-only or malformed value can carry multiple tools in prose, so search
-  // it whole. A valid address lets the domain disambiguate common human names.
+  // without a valid address the name could be anywhere, so search the whole value
   const subject = domain ? name : raw;
   const nameMatchers = domain ? ADDRESSED_AI_NAME_MATCHERS : AI_NAME_MATCHERS;
   if (nameMatchers.some((m) => m.test(subject))) return true;

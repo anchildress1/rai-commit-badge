@@ -11,10 +11,8 @@ import { buildSummary } from './summary.js';
 const SINCE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Test that a `YYYY-MM-DD` string names a day that exists.
- *
- * The shape check alone admits `2026-02-30`, which then compares lexicographically
- * against commit dates and silently scores the wrong window.
+ * Test that a `YYYY-MM-DD` string names a real day; `2026-02-30` would score the wrong
+ * window.
  *
  * @param {string} value a shape-valid date string
  * @returns {boolean} true when the date round-trips unchanged
@@ -52,11 +50,8 @@ export function readInputs() {
 /**
  * Resolve the badge target and confirm it stays inside the workspace.
  *
- * `resolve` is lexical, so an absolute or `../` path escapes outright and a symlink
- * inside the workspace escapes while still looking contained. Either way the write
- * lands outside before `git add --` rejects the out-of-tree path, so the real path
- * is what gets checked — walking up to the nearest existing ancestor, since the
- * target itself legitimately may not exist yet.
+ * Checks the real path, since a symlink can look contained and still point outside. The
+ * file may not exist yet, so this resolves from its nearest existing ancestor.
  *
  * @param {string} cwd repository directory
  * @param {string} readme the `readme` input
@@ -75,9 +70,7 @@ function resolveTarget(cwd, readme) {
   if (real !== root && !real.startsWith(root + sep)) {
     throw new Error(`readme "${readme}" resolves outside the workspace. Give a path relative to the repository root.`);
   }
-  // git is given the real path, not the input: staging the input would stage an
-  // unchanged symlink while the write landed on its target, and the commit then
-  // fails on an empty pathspec with the rewritten file stranded in the tree
+  // git gets the real path too: staging a symlink would miss the write to its target
   return { target: real, path: relative(root, real) };
 }
 
@@ -106,9 +99,7 @@ async function publish({ cwd, path, target, original, content, result, base, tok
   if (base === null) {
     throw new Error('Cannot publish from a detached HEAD.');
   }
-  // both resolved before the write: the push lands before the pull request call, so a
-  // missing repository or token would otherwise be found with a rewritten badge in the
-  // tree and a branch already on origin
+  // checked before anything is written or pushed
   const { owner, repo } = readRepository();
   if (!token.trim()) {
     throw new Error(
@@ -184,8 +175,7 @@ export async function run({ cwd = process.env.GITHUB_WORKSPACE || process.cwd(),
   try {
     original = readFileSync(target, 'utf8');
   } catch (error) {
-    // only a missing file is a skip; a permission or IO failure must not read
-    // as success with the badge quietly left alone
+    // any other read failure must not pass as success
     if (error.code !== 'ENOENT') throw error;
     core.warning(`${readme} not found — nothing to rewrite.`);
   }
@@ -194,7 +184,7 @@ export async function run({ cwd = process.env.GITHUB_WORKSPACE || process.cwd(),
 
   let commitState = 'no markers';
   if (replaced === 0) {
-    // a missing file already warned; saying "no markers" as well misreads the cause
+    // a missing file has already warned
     if (original !== null) {
       core.warning(`No RAI badge markers in ${readme} — see the job summary for the snippet to paste.`);
     }

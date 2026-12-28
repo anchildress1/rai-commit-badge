@@ -68,8 +68,7 @@ describe('isKnownAiIdentity', () => {
     expect(isKnownAiIdentity('Copilot <jane@example.com>')).toBe(true);
   });
 
-  // Junie, Kiro, and Ona are human given names as well as tools, so an address has
-  // to name the vendor before the name counts
+  // also human names, so an address has to be the vendor's
   it.each(['Junie', 'Kiro', 'Ona', 'Kiro <hello@kiro.dev>', 'Ona <bot@ona.com>'])(
     'matches the ambiguous name %s',
     (value) => {
@@ -85,8 +84,7 @@ describe('isKnownAiIdentity', () => {
     expect(isKnownAiIdentity(value)).toBe(false);
   });
 
-  // every other rejected value falls through for want of any AI signal, so none of
-  // them notices if the denylist stops short-circuiting. These carry both signals.
+  // these also look like AI, so they fail if the denylist stops being checked first
   it.each([
     'github-actions[bot] <noreply@anthropic.com>',
     'Copilot <github-actions[bot]@users.noreply.github.com>',

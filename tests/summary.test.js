@@ -43,8 +43,7 @@ describe('buildSummary', () => {
   });
 
   it('names the empty window when since overshot the history', () => {
-    // the footers exist, they are just older than the window — blaming a missing
-    // one sends someone hunting for a footer that is already there
+    // the footers exist but are older than the window
     const overshot = {
       ...scored,
       attributed: false,
@@ -71,7 +70,7 @@ describe('buildSummary', () => {
   });
 
   it('separates a missing file from a file without markers', () => {
-    // both land on replaced === 0 and they need different fixes
+    // missing file and missing markers need different fixes
     expect(build(scored, { replaced: 0, missing: true })).toContain('### `README.md` not found');
     expect(build(scored, { replaced: 0, missing: false })).toContain('### No markers in `README.md`');
   });

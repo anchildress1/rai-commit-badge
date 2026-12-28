@@ -38,8 +38,7 @@ describe('bandColor', () => {
   });
 
   it('falls back to the top band above the last threshold', () => {
-    // no weight reaches 100 today, so this only fires if WEIGHTS grows — and the
-    // badge rendering the wrong shade beats it throwing on the way to the README
+    // only reachable if WEIGHTS grows
     expect(bandColor(101)).toBe('C03070');
   });
 });
@@ -97,7 +96,6 @@ describe('replaceMarkers', () => {
   });
 
   it('preserves CRLF line endings instead of rewriting the whole file', () => {
-    // rejoining on \n would rewrite every line of a CRLF repo's README as a diff
     const before = `# Title\r\n${START_MARKER}\r\n![badge](old)\r\n${END_MARKER}\r\n`;
     const { content, replaced } = replaceMarkers(before, block);
 
@@ -107,8 +105,6 @@ describe('replaceMarkers', () => {
   });
 
   it('finds the markers when one unrelated line is CRLF', () => {
-    // splitting the whole file on \r\n leaves the LF lines glued together, so nothing
-    // trims to a bare marker and a README that plainly has the pair reports none
     const before = `| a | b |\r\n${START_MARKER}\n${END_MARKER}\n`;
     const { content, replaced } = replaceMarkers(before, block);
 
@@ -133,7 +129,6 @@ describe('replaceMarkers', () => {
   });
 
   it('replaces a pair sharing its line with other badges', () => {
-    // the shape metal-birds-feed carries: no whitespace anywhere around the markers
     const wrap = (body) =>
       `[![CI](ci)](ci) <!-- prettier-ignore-start -->${START_MARKER}${body}${END_MARKER}<!-- prettier-ignore-end -->\n`;
 
@@ -145,7 +140,7 @@ describe('replaceMarkers', () => {
   it.each(['', '<!-- prettier-ignore-start -->'])(
     'moves the badge off a line that opens with a comment: %j',
     (prefix) => {
-      // CommonMark treats that whole line as raw HTML, so the image would never render
+      // GitHub treats the whole line as raw HTML, so the image wouldn't render
       const { content, replaced } = replaceMarkers(`${prefix}${START_MARKER}${END_MARKER}`, block);
 
       expect(replaced).toBe(1);

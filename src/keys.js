@@ -1,5 +1,5 @@
-// Must stay identical to rai-lint's AI_ATTRIBUTION_KEYS in both plugins.
-// Keys are interpolated into a regex unescaped, so they stay plain [A-Za-z-].
+// Must match rai-lint's AI_ATTRIBUTION_KEYS. Used unescaped in a regex, so keep them
+// [A-Za-z-].
 export const AI_ATTRIBUTION_KEYS = [
   'Authored-by',
   'Commit-generated-by',
@@ -16,8 +16,7 @@ export const WEIGHTS = {
   'generated-by': 0.9,
 };
 
-// Anchored at line start: `Commit-generated-by` ends with `generated-by`, and an
-// unanchored match would score it 0.90 instead of 0.05.
+// Anchored, or `Commit-generated-by` would match as `generated-by`.
 const FOOTER_PATTERN = new RegExp(String.raw`^(${AI_ATTRIBUTION_KEYS.join('|')}):[ \t]+(.*)$`, 'i');
 
 /**

@@ -1,9 +1,6 @@
 /**
- * Decide whether two key lists hold the same keys, ignoring order.
- *
- * A duplicate on either side fails the comparison: two lists can carry the same
- * distinct keys while one repeats one of them, and a repeated footer key upstream is
- * drift worth reporting rather than the match a plain set comparison would call it.
+ * Decide whether two key lists hold the same keys, ignoring order. A duplicate counts as
+ * a mismatch.
  *
  * @param {string[]} left one key list
  * @param {string[]} right the other key list

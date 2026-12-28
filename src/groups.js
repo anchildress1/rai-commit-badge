@@ -1,15 +1,8 @@
 import { isKnownAiIdentity } from './ai-identities.js';
 import { parseFooterLine, WEIGHTS } from './keys.js';
 
-// GitHub's squash body prefixes each collapsed commit with `* `. It is the only
-// in-message signal that one commit holds several, and it is what separates a
-// squash from a plain commit whose trailers happen to sit in two paragraphs.
-//
-// The bullet alone is not enough: a prose commit listing two changes as a tight
-// Markdown list matches it twice and reads as a squash, which invents a sub-commit
-// in the summary and turns that commit's max back into a mean. GitHub writes each
-// squash bullet as its own paragraph, so a blank line has to come first — which a
-// tight list never has.
+// GitHub starts each squashed commit with `* ` in its own paragraph. Requiring the blank
+// line keeps an ordinary Markdown list from reading as a squash.
 const SQUASH_BULLET = /^\* \S/;
 const startsSubCommit = (lines, index) => SQUASH_BULLET.test(lines[index]) && (index === 0 || !lines[index - 1].trim());
 
@@ -17,21 +10,12 @@ const sum = (values) => values.reduce((total, value) => total + value, 0);
 
 const TRAILER = /^[A-Za-z][A-Za-z-]*: \S/;
 
-// CommonMark allows up to three leading spaces and any run of three or more.
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
 /**
- * Drop fenced code blocks from a message.
+ * Drop fenced code blocks, so a commit that documents footers isn't scored by them.
  *
- * A commit that documents the footer format carries a trailer inside a fence, and
- * `^Key: value` matches there exactly as it does in a real trailer block — so a
- * human-written docs commit scores as AI work.
- *
- * An unterminated fence is put back rather than swallowing the rest of the message.
- * Trailers live in the last paragraph, so treating a stray ``` as an open block
- * drops the whole attribution and scores real AI work as human — the failure this
- * scorer exists to avoid. Counting a trailer quoted inside a fence someone forgot
- * to close is the rarer and smaller error.
+ * An unclosed fence is kept: dropping it would lose the real trailers below it.
  *
  * @param {string[]} lines the message, already split on line endings
  * @returns {string[]} the lines outside any closed fence
@@ -52,7 +36,7 @@ function stripFencedBlocks(lines) {
       }
       continue;
     }
-    // a closing fence is the same character, at least as long, and nothing else
+    // closes on the same character, at least as long, with nothing after it
     if (match?.[1].startsWith(fence[0]) && match[1].length >= fence.length && !line.slice(match[0].length).trim()) {
       fence = null;
       pending = [];
@@ -82,10 +66,8 @@ function subCommitWeight(lines) {
 }
 
 /**
- * Drop the trailers GitHub appends below a squash body for the whole pull request.
- *
- * They follow the last bullet, so left in place they credit that sub-commit with every
- * co-author the pull request had.
+ * Drop the trailers GitHub appends for the whole pull request, which would otherwise
+ * count toward the last sub-commit.
  *
  * @param {string[]} lines the message, fences already stripped
  * @returns {string[]} the lines above the separator, or all of them when there is none
@@ -97,18 +79,10 @@ function dropPullTrailers(lines) {
 }
 
 /**
- * Split a message into one unit per squashed sub-commit.
+ * Split a message into one unit per squashed sub-commit; a plain commit is one unit.
  *
- * Fewer than two paragraph-leading bullets is a plain commit, which is one unit
- * whatever its paragraph shape — splitting on blank lines instead meant a trailer
- * block broken in two scored a mean where one block scored a max, so a blank line
- * moved the number.
- *
- * The text above the first bullet is the squash subject and is dropped, unless it
- * carries attribution of its own: a hand-edited squash message can hold a trailer
- * there, and discarding it would lose real churn.
- *
- * GitHub's own trailers are dropped too, unless they are the only attribution there is.
+ * Text above the first bullet, and GitHub's own trailers, count only when they hold
+ * attribution that would otherwise be lost.
  *
  * @param {string[]} lines the message, fences already stripped
  * @returns {string[][]} one entry per sub-commit, never empty
@@ -133,10 +107,7 @@ function splitSubCommits(lines) {
 /**
  * Decide whether a footerless sub-commit is human work.
  *
- * Without originals there is only the bullet to go on, and no footer means human. With
- * them, a bullet that names no original is a list item from some commit's own body, and
- * one whose original is a bot or carries a footer deeper in its message is not
- * unattributed human work either.
+ * A bullet that matches no original is a list item from a commit body, not a commit.
  *
  * @param {string} subject the sub-commit's subject
  * @param {Array<{subject: string, human: boolean}>} originals the pull request's commits
@@ -147,25 +118,22 @@ function isHuman(subject, originals) {
 }
 
 /**
- * Pair each sub-commit with the churn of the commit it was squashed from.
+ * Pair each sub-commit with the churn of its original commit.
  *
- * Joined on subject, not position: a stacked branch holds commits the squash never
- * listed, so the two lists need not line up.
+ * Joined on subject because a stacked branch also holds commits the squash never listed.
  *
  * @param {Array<{subject: string, weight: number | null}>} listed the sub-commits, null
  *   weight marking a footerless bot commit
  * @param {Array<{subject: string, churn: number, bot: boolean}>} originals the pull
  *   request's commits
- * @returns {number[] | null} one churn per sub-commit, or null when any has no unambiguous
- *   match or none has countable churn — partial evidence would weigh the matched ones alone
+ * @returns {number[] | null} one churn per sub-commit, or null when they can't all be matched
  */
 function matchChurn(listed, originals) {
   const churns = [];
   for (const { subject, weight } of listed) {
     const matches = originals.filter((original) => original.subject === subject);
     const repeats = listed.filter((unit) => unit.subject === subject);
-    // repeated subjects ("fix tests") are interchangeable only when all of them are listed
-    // and all weigh the same; otherwise nothing says whose lines are whose
+    // repeated subjects can share churn only when all are listed at the same weight
     if (matches.length === 0 || matches.length !== repeats.length) return null;
     if (repeats.some((unit) => unit.weight !== weight)) return null;
     if (weight !== null && matches.some(({ bot }) => bot)) return null;
@@ -177,17 +145,15 @@ function matchChurn(listed, originals) {
 /**
  * Resolve one commit message to a single attribution weight.
  *
- * Max within a sub-commit, then a mean across them: weighted by the lines each changed
- * when `originals` accounts for them all, plain otherwise. A sub-commit with no footer is
- * human work at weight 0, the same as an unattributed commit outside a squash, and a
- * footerless bot commit is left out, as it is there.
+ * Max within a sub-commit, then a mean across them, weighted by churn when `originals`
+ * match. No footer counts as human, at 0; footerless bot commits are left out.
  *
  * @param {string} message the full commit message body
  * @param {Array<{subject: string, churn: number, human: boolean, bot: boolean}>} [originals]
  *   the commits a squash collapsed
  * @returns {{weight: number | null, subCommits: number, averaged: boolean, counted: number}}
- *   null weight when nothing is attributed; `averaged` when the churn of each sub-commit was
- *   needed and unknown; `counted` is the fraction of the commit's churn that is not a bot's
+ *   null weight when nothing is attributed; `averaged` when churn was needed but unknown;
+ *   `counted` is the fraction of the commit's churn that is not a bot's
  */
 export function resolveWeight(message, originals = []) {
   const units = splitSubCommits(stripFencedBlocks(message.split(/\r?\n/))).map((lines) => ({
@@ -204,7 +170,7 @@ export function resolveWeight(message, originals = []) {
     .filter(({ subject, weight }) => weight !== null || isBot(subject));
   const weights = listed.map(({ weight }) => weight).filter((weight) => weight !== null);
 
-  // equal weights average to themselves whatever the churn, so nothing needs looking up
+  // equal weights need no churn
   const needsChurn = listed.some(({ weight }) => weight !== listed[0].weight);
   const churns = needsChurn ? matchChurn(listed, originals) : null;
   const known = churns?.filter((_, index) => listed[index].weight !== null) ?? [];

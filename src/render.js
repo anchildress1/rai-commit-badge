@@ -9,8 +9,6 @@ export const STYLES = ['flat', 'flat-square', 'plastic', 'for-the-badge', 'socia
 
 const NO_ATTRIBUTION = 'no attribution';
 
-// Bands are keyed off the displayed integer, so the colour never disagrees with
-// the number printed on the badge.
 const BANDS = [
   { max: 33, color: '0875AE' },
   { max: 66, color: '7C3AED' },
@@ -33,9 +31,7 @@ export function shieldsEscape(text) {
  * @returns {string} hex colour without the leading `#`
  */
 export function bandColor(displayed) {
-  // the top band is the fallback, not a match: no weight reaches 100 today, so an
-  // out-of-range value means WEIGHTS grew — and a badge that renders the wrong
-  // shade beats one that throws on the way to the README
+  // falls back to the top band, because a wrong shade beats a crash
   return (BANDS.find((band) => displayed <= band.max) ?? BANDS.at(-1)).color;
 }
 
@@ -63,11 +59,10 @@ export function badgeMarkdown(result, style) {
 
 const MARKER_PAIR = new RegExp(`${START_MARKER}([^]*?)${END_MARKER}`);
 
-// A span closes on a backtick run of its opening length and never crosses a blank line,
-// so one stray backtick cannot hide the rest of the file.
+// Never crosses a blank line, so one stray backtick can't hide the rest of the file.
 const CODE_SPAN = /(?<![`\\])(`+)(?!`)(?:(?!\n\s*\n)[^])*?(?<!`)\1(?!`)/g;
 
-// Blockquote and list markers, which every line inside the container has to continue.
+// Blockquote and list markers at the start of a line.
 const CONTAINER = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t]))*[ \t]*/;
 
 /**
@@ -78,26 +73,23 @@ const CONTAINER = /^(?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])[ \t]))*[ \t]*/;
  * @returns {{content: string, replaced: number}} rewritten content and 1 when a pair was found
  */
 export function replaceMarkers(content, block) {
-  // prose that quotes the pair is not the pair, and matching it would overwrite the
-  // documentation; blanking to equal length keeps every index valid in `content`
+  // skip markers quoted in code; equal-length blanks keep the indexes valid
   const match = MARKER_PAIR.exec(content.replaceAll(CODE_SPAN, (span) => ' '.repeat(span.length)));
   if (!match) return { content, replaced: 0 };
 
   const start = match.index + START_MARKER.length;
   const body = content.slice(start, start + match[1].length);
   const linePrefix = content.slice(content.lastIndexOf('\n', match.index) + 1, match.index);
-  // A line opening with an HTML comment is an HTML block to CommonMark, so a badge left
-  // on that line shows up as literal text. Anywhere else the pair stays inline, because a
-  // newline would break a table row or a sentence.
+  // GitHub shows a badge as literal text on a line that opens with an HTML comment.
+  // Anywhere else it stays inline, so table rows and sentences survive.
   const container = CONTAINER.exec(linePrefix)[0];
   const opensHtmlBlock = (linePrefix + START_MARKER).startsWith('<!--', container.length);
 
   let replacement = block;
   if (body.includes('\n') || opensHtmlBlock) {
-    // the nearest newline, not one guessed for the file: a mixed-ending README must not
-    // come back with lines it never changed in the diff
+    // match the nearest newline, so a mixed-ending file gets no stray diffs
     const newline = /\r?\n/.exec(content.slice(match.index))?.[0] ?? '\n';
-    // a quote repeats its marker on every line, a list item only its width
+    // quotes repeat their marker on every line; list items only indent
     const prefix = container.replaceAll(/[^>\s]/g, ' ');
     const endPrefix = /\n([ \t>]*)$/.exec(body)?.[1] ?? prefix;
     replacement = `${newline}${prefix}${block}${newline}${endPrefix}`;

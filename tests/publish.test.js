@@ -68,8 +68,7 @@ describe('commitToBadgeBranch', () => {
     expect(git(['rev-parse', 'main'], remote)).toBe(before);
     expect(git(['log', '-1', '--format=%an', branch], local)).toBe(COMMITTER_NAME);
     expect(git(['log', '-1', '--format=%ae', branch], local)).toBe(COMMITTER_EMAIL);
-    // the bot identity must not outlive the commit: a later step inheriting it would
-    // author commits this action then excludes from its own scoring
+    // later steps must not commit as the bot
     expect(git(['config', '--local', 'user.name'], local)).toBe('Fixture');
     expect(git(['config', '--local', 'user.email'], local)).toBe('fixture@example.com');
   });
@@ -121,7 +120,6 @@ describe('commitToBadgeBranch', () => {
   });
 
   it('surfaces the push failure when restoring the checkout also fails', () => {
-    // the finally throwing over the in-flight error would bury the half worth debugging
     const runner = (args) => {
       if (args.includes('push')) throw new Error('remote rejected refs/heads/rai-badge');
       if (args[0] === 'checkout' && args[1] === 'main') throw new Error('pathspec main did not match');
@@ -283,8 +281,7 @@ describe('ensurePullRequest', () => {
   });
 
   it('names the pushed branch when the create call returns no body', async () => {
-    // the push has already landed by this point, so dying on a property of null
-    // would hide which half of the publish succeeded
+    // the push has already landed, so the error has to say so
     const fetchImpl = fakeFetch([{ body: [] }, { status: 204, body: null }]);
 
     await expect(ensurePullRequest({ ...ARGS, fetchImpl })).rejects.toThrow(/branch is pushed/);

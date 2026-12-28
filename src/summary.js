@@ -5,10 +5,6 @@ const pct = (part, whole) => (whole ? `${((100 * part) / whole).toFixed(1)}%` : 
 /**
  * Name the reason a result carries no attribution.
  *
- * Three states land here and they send a reader in different directions: naming a
- * missing footer for a `since` that overshot the history sets someone hunting for
- * one that is already there.
- *
  * @param {object} result the scored result
  * @returns {string} the reason, without the `no attribution — ` prefix
  */
@@ -55,8 +51,7 @@ export function buildSummary({ result, badge, readme, replaced, missing, commitS
 
   if (replaced === 0) {
     lines.push(
-      // a file that isn't there and a file without markers need different fixes,
-      // and naming the second for the first sends someone editing nothing
+      // a missing file and missing markers need different fixes
       missing ? `### \`${readme}\` not found` : `### No markers in \`${readme}\``,
       '',
       missing

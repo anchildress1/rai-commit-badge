@@ -66,10 +66,10 @@ _That badge is this action, scoring itself._
 <!--END_SECTION:rai-badge-->
 ```
 
-The pair also works on one line beside other badges, with or without spaces around it. When nothing but comments comes before the pair on its line, the badge gets its own line, because GitHub won't render an image there.
+The pair also works on one line beside other badges.
 
 > [!TIP]
-> If prettier formats your README, wrap the pair in `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`. Prettier adds a blank line after the start marker, which the action then rewrites on the next run — the fences keep the block byte-stable.
+> If prettier formats your README, wrap the pair in `<!-- prettier-ignore-start -->` and `<!-- prettier-ignore-end -->`. Otherwise prettier and the action keep undoing each other's spacing.
 
 **2.** Add the workflow:
 
@@ -99,18 +99,18 @@ jobs:
 ```
 
 > [!IMPORTANT]
-> `fetch-depth: 0` is required. A shallow clone has no history to score, and the action fails rather than publishing a wrong number.
+> `fetch-depth: 0` is required. The action fails on a shallow clone, because there's no history to score.
 
 > [!IMPORTANT]
 > Turn on **Settings → Actions → General → Workflow permissions → "Allow GitHub Actions to create and approve pull requests"**, or the action cannot open its pull request.
 
 > [!IMPORTANT]
-> The action syncs the checkout with `origin` before scoring, and refuses to run if the workspace has uncommitted changes or local commits `origin` doesn't have yet — commit or push those in an earlier step, not after this one.
+> The action resets the checkout to `origin` before scoring, so it won't run with uncommitted changes or unpushed commits. Push those in an earlier step.
 
-The badge arrives as a pull request on `rai-badge--branches--<base>`, rebuilt from the base each run, so it always holds one commit. Your checkout is handed back on the base branch afterwards — the badge lives on the branch and in the PR, never in your working tree. The bot identity is passed to that one commit rather than written to your git config, so later steps in the same job keep their own author and branch.
+The badge arrives as a pull request from `rai-badge--branches--<base>`, rebuilt each run so it always holds one commit. Later steps in the job keep their own branch and git identity.
 
 > [!NOTE]
-> The PR is opened with `github.token` by default, and workflow runs on a pull request that token creates start in an approval-required state — someone with write access clicks **Approve workflows to run**. If you want checks to start on their own, pass a PAT as `token:` instead. See [Which token](#which-token).
+> With the default token, someone with write access has to click **Approve workflows to run** on that PR. To skip the click, see [Which token](#which-token).
 
 ---
 
@@ -127,16 +127,14 @@ The badge arrives as a pull request on `rai-badge--branches--<base>`, rebuilt fr
 
 ### Which token
 
-The default `GITHUB_TOKEN` covers most repos: grant `contents: write` and `pull-requests: write` at the job level and pass nothing.
-
-This input authorises the pull-request API call only — `actions/checkout` supplies the credential that pushes the branch.
+The default `GITHUB_TOKEN` covers most repos, with the job permissions shown above.
 
 Use a PAT or GitHub App token when either applies:
 
-- **You want checks to start on their own.** A pull request opened with `GITHUB_TOKEN` [creates its workflow runs in an approval-required state](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow): the PR shows a banner, and anyone with write access clicks **Approve workflows to run**. A PAT skips that click.
-- **An organisation that disables Actions from creating pull requests.** That setting overrides every repo, and `GITHUB_TOKEN` gets a 403.
+- **You want checks to start on their own.** A pull request opened with `GITHUB_TOKEN` [creates its workflow runs in an approval-required state](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow).
+- **Your organisation stops Actions from creating pull requests.** `GITHUB_TOKEN` gets a 403.
 
-The input needs only **Pull requests: Read and write**. Pass the same token to `actions/checkout` so pushes carry it too, and it needs **Contents: Read and write** as well:
+Give it **Pull requests** and **Contents**, both read and write, and pass it to both steps. `actions/checkout` pushes the branch; this action opens the PR:
 
 ```yaml
 - uses: actions/checkout@v7
@@ -165,9 +163,9 @@ Granularity and commit counts go to the workflow job summary.
 
 ## About 🤖
 
-[RAI Lint](https://github.com/anchildress1/rai-lint) enforces AI attribution footers on every commit. Those footers encode an ordinal scale — from `Authored-by` (zero AI) to `Generated-by` (majority AI) — and then sit in your history doing nothing.
+[RAI Lint](https://github.com/anchildress1/rai-lint) enforces AI attribution footers on every commit. Then they sit in your history doing nothing.
 
-`rai-commit-badge` walks that history, weights each commit by how many lines it actually changed, and publishes the result as a badge.
+`rai-commit-badge` reads them back, weighs each commit by the lines it changed, and publishes the result as a badge.
 
 **rai-lint gates, this measures.**
 
@@ -175,7 +173,7 @@ Granularity and commit counts go to the workflow job summary.
 
 ## How the score works 🧮
 
-Each footer carries a weight derived from what it declares:
+Each footer has a weight:
 
 | Footer                | Declares             | Weight |
 | --------------------- | -------------------- | ------ |
@@ -185,23 +183,26 @@ Each footer carries a weight derived from what it declares:
 | `Co-authored-by`      | Roughly 50/50        | 0.50   |
 | `Generated-by`        | Majority AI          | 0.90   |
 
-Commits are weighted by lines changed. Lockfiles, dependency trees, build output, and minified assets are excluded — so is any footerless commit authored by a known bot (release-please, this action's own committer), since bare automation has no attribution to declare. A bot commit that carries a footer still counts — a squash merge lands under the merge bot's name and holds the attribution of everything it squashed.
+Each commit counts in proportion to the lines it changed. A fully AI-generated history tops out at 90%.
 
-`Generated-by` is the heaviest footer, so a fully AI-generated history tops out at 90%.
+Left out of the score:
 
-If a window has no countable churn — a `since` past your last commit, or every changed file excluded — the badge reads **no attribution** rather than 0%. A measured zero and nothing-to-measure are different claims.
+- Lockfiles, dependency trees, build output, and minified files
+- Commits by known bots, unless they carry a footer
+
+If there's nothing to count, the badge reads **no attribution** rather than 0%.
 
 ### Scoring starts when you adopted
 
-The window opens at your **earliest RAI footer**, and the badge says so:
+Scoring opens at your **earliest RAI footer**, and the badge says so:
 
 ```
 AI attribution | 42% since 2026-03
 ```
 
-Inside the window, commits with no footer count as human, at weight 0.
+After that, commits with no footer count as human, at weight 0.
 
-The colour tracks the score printed on the badge:
+The colour follows the score:
 
 | Score   |           |           |
 | ------- | --------- | --------- |
@@ -210,15 +211,13 @@ The colour tracks the score printed on the badge:
 | 67–100% | `#C03070` | AI-led    |
 
 > [!NOTE]
-> `Co-authored-by` counts as AI only when the identity matches a known AI tool. Human co-authors are ignored — including the ones GitHub injects automatically when squashing. A commit whose only RAI footer is a human `Co-authored-by` has no AI footer, so it counts as human.
+> `Co-authored-by` counts as AI only when the identity matches a known AI tool. Human co-authors are ignored, including the ones GitHub adds when squashing.
 
 ---
 
 ## What squashing costs 🗜️
 
-Squash merging collapses a PR into one commit: several footers, one line count. GitHub keeps the PR's original commits at `refs/pull/<number>/head`, so the scorer fetches them and weighs each footer by the lines its own commit changed.
-
-Sub-commits are found by the `* ` bullets GitHub writes into a squash body — one unit each, whether or not it carries a footer. A sub-commit with no footer counts as human, at weight 0, the same as any other commit. Footerless bot commits are left out here too, along with their share of the squash's lines.
+A squash merge turns a PR into one commit: several footers, one line count. The action fetches the PR's original commits from GitHub and weighs each footer by the lines its own commit changed. The same rules apply inside a squash: no footer counts as human, and bot commits are left out.
 
 | Merge strategy | Attribution                                   |
 | -------------- | --------------------------------------------- |
@@ -226,9 +225,9 @@ Sub-commits are found by the `* ` bullets GitHub writes into a squash body — o
 | Rebase         | Per-commit, exact                             |
 | Squash         | Weighted by lines changed in the PR's commits |
 
-Originals are matched by subject. If the squash subject lost its `(#123)`, a sub-commit's subject was edited, or the PR ref doesn't exist, that squash falls back to a plain average, where a one-line config tweak and a full feature count the same. The job summary says how many squashes were averaged.
+Keep GitHub's `(#123)` and the commit subjects when you squash. Without them the action can't match the originals, so it takes a plain average, where a one-line tweak counts as much as a full feature. The job summary says how many squashes were averaged.
 
-A commit with no bullets is one unit, however its trailers are spaced: a trailer block split over two paragraphs is still one commit's attribution, and its highest footer wins. Trailers quoted inside a fenced code block are ignored, so documenting the footer format does not score as using it.
+If one commit has several footers, the highest wins. Footers inside a fenced code block are ignored.
 
 ---
 
@@ -252,10 +251,9 @@ A new score produces a new URL, so the image refreshes on its own.
 
 ## Security 🔒
 
-- Runs on the default `GITHUB_TOKEN` and talks to no third-party service. See [Which token](#which-token).
-- Needs `contents: write` to push the badge branch and `pull-requests: write` to open the PR. Grant both at the job level.
-- Writes only to `rai-badge--branches--<base>`, so your base branch keeps its required checks.
-- Reads git history and writes one thing: the marked block in the file you point `readme` at.
+- Talks to GitHub and no one else.
+- Needs `contents: write` to push the badge branch and `pull-requests: write` to open the PR.
+- Changes only the marked block, and only on `rai-badge--branches--<base>`. Your base branch keeps its required checks.
 
 ---
 

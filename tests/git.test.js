@@ -226,8 +226,7 @@ describe('readCommits separator handling', () => {
   });
 
   it('walks more objects than one batch holds', () => {
-    // the batching exists so a long history does not buffer every message at once;
-    // a repo past the batch size proves the slices rejoin instead of dropping objects
+    // enough commits to need more than one batch
     const dir = initRepo();
     for (let i = 0; i < 3; i += 1) commit(dir, { message: `feat: ${i}`, files: { 'a.js': `${i}\n` } });
     const shas = git(['rev-list', 'HEAD'], dir).split('\n');
@@ -244,8 +243,7 @@ describe('readCommits separator handling', () => {
     commit(dir, { message: 'feat: base', files: { 'real.js': 'real\n' } });
     const missing = '0'.repeat(40);
 
-    // a sha the parse invented rather than read: cat-file says `missing`, and blaming
-    // the sha is what points at the log parse instead of at git
+    // cat-file answers `missing` for a sha that doesn't exist
     expect(() => rejectNulCommitObjects(dir, [missing])).toThrow(new RegExp(`Expected a commit object for ${missing}`));
   });
 
@@ -259,8 +257,7 @@ describe('readCommits separator handling', () => {
 
   it('matches .churnignore against paths git C-quotes regardless of quotePath', () => {
     const dir = initRepo();
-    // core.quotePath=false only stops non-ASCII escaping; a quote or a backslash in
-    // the path stays wrapped, and the encoded literal matches no .churnignore rule
+    // quotes and backslashes stay escaped even with core.quotePath=false
     commit(dir, {
       message: `feat: quoted\n\nGenerated-by: ${AI}\n`,
       files: { 'dist/a"b.js': 'a\nb\n', 'dist/back\\slash.js': 'c\nd\n', 'real.js': 'real\n' },
@@ -291,8 +288,7 @@ describe('readCommits separator handling', () => {
 
   it('matches .churnignore against non-ASCII paths git would C-quote', () => {
     const dir = initRepo();
-    // the runner default; without -c core.quotePath=false the path arrives as
-    // "src/caf\303\251.min.js" and every .churnignore rule misses it
+    // git's default, which escapes the path and hides it from .churnignore
     run(['config', 'core.quotePath', 'true'], dir);
     commit(dir, {
       message: `feat: mixed\n\nGenerated-by: ${AI}\n`,

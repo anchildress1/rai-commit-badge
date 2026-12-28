@@ -19,8 +19,7 @@ describe('resolveWeight', () => {
   });
 
   it('takes the max across paragraphs of one commit rather than the mean', () => {
-    // a trailer block broken over two paragraphs is still one commit's attribution;
-    // averaging it made a blank line worth 36% of the score
+    // still one commit's attribution
     const message = ['feat: thing', '', `Generated-by: ${AI}`, '', `Assisted-by: ${AI}`].join('\n');
     expect(resolveWeight(message)).toMatchObject({ weight: 0.9, subCommits: 1 });
   });
@@ -43,7 +42,6 @@ describe('resolveWeight', () => {
   });
 
   it('stays unattributed when no sub-commit carries a footer', () => {
-    // a measured zero and nothing-to-measure are different claims
     expect(resolveWeight(squash('a', 'b', 'c'))).toMatchObject({ weight: null, subCommits: 3 });
   });
 
@@ -58,8 +56,7 @@ describe('resolveWeight', () => {
   });
 
   it('keeps a trailer below an unterminated fence', () => {
-    // swallowing to end-of-message dropped the whole trailer block and scored real
-    // AI work as human — the failure this scorer exists to avoid
+    // dropping the rest would lose the real trailers
     const message = ['fix: paste a snippet', '', FENCE, 'foo.bar()', '', `Generated-by: ${AI}`];
     expect(resolveWeight(message.join('\n'))).toMatchObject({ weight: 0.9, subCommits: 1 });
   });
@@ -86,8 +83,6 @@ describe('resolveWeight', () => {
   });
 
   it('reads a tight Markdown list as prose, not as squash bullets', () => {
-    // a commit listing its changes matched the bullet twice and read as a squash,
-    // inventing a sub-commit in the summary
     const message = ['feat: thing', '', 'Changes:', '', '* first', '* second', '', `Generated-by: ${AI}`];
     expect(resolveWeight(message.join('\n'))).toMatchObject({ weight: 0.9, subCommits: 1 });
   });
@@ -271,7 +266,7 @@ describe('resolveWeight', () => {
     });
 
     it('falls back to the plain mean when a repeated subject carries different weights', () => {
-      // splitting the churn evenly would hand the small commit half the big one's lines
+      // an even split would give the small commit half the big one's lines
       const repeated = squash(`fix\n\nGenerated-by: ${AI}`, `fix\n\nAssisted-by: ${AI}`);
       const originals = [
         { subject: 'fix', churn: 90, human: false },
