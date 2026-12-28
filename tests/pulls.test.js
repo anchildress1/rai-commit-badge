@@ -76,8 +76,15 @@ describe('attachOriginals', () => {
   it.each([
     ['a person', undefined, { human: true, bot: false }],
     ['a known bot', 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>', { human: false, bot: true }],
-  ])('marks a footerless commit by %s', (_, author, kind) => {
-    const local = squashedRepo({ extra: { message: 'chore: bare', files: { 'src/z.js': 'z\n' }, author } });
+    [
+      'Mergify for a known bot',
+      'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>',
+      { human: false, bot: true },
+      '\n\nCo-authored-by: dependabot[bot] <support@github.com>',
+    ],
+  ])('marks a footerless commit by %s', (_, author, kind, trailers = '') => {
+    const message = `chore: bare${trailers}`;
+    const local = squashedRepo({ extra: { message, files: { 'src/z.js': 'z\n' }, author } });
     const [{ originals }] = attachOriginals(local, readCommits(local));
 
     expect(originals[0]).toEqual({ subject: 'chore: bare', churn: 1, ...kind });

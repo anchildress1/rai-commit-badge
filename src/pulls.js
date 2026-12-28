@@ -1,4 +1,4 @@
-import { isKnownBotIdentity } from './ai-identities.js';
+import { isBotCommit } from './ai-identities.js';
 import { countChurn } from './churn.js';
 import { git, readCommits } from './git.js';
 import { resolveWeight } from './groups.js';
@@ -46,7 +46,7 @@ export function attachOriginals(cwd, commits) {
     // everything the PR added on top of the squash's parent
     const originals = readCommits(cwd, [head, `^${commit.sha}^@`]).map(({ author, message, files }) => {
       const footerless = resolveWeight(message).weight === null;
-      const bot = isKnownBotIdentity(author);
+      const bot = isBotCommit({ author, message });
       return {
         subject: subjectOf(message),
         churn: countChurn(files),

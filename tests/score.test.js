@@ -91,6 +91,17 @@ describe('score', () => {
     expect(result.displayed).toBe(90);
   });
 
+  it('drops a Dependabot bump that Mergify backported', () => {
+    const MERGIFY = 'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>';
+    const bump = 'chore: bump x (backport #1) (#2)\n\nCo-authored-by: dependabot[bot] <support@github.com>';
+    const result = score([
+      commit('2026-01-01', `feat: a\n\nGenerated-by: ${AI}`, src(10)),
+      commit('2026-01-02', bump, src(500), MERGIFY),
+    ]);
+    expect(result.botCommits).toBe(1);
+    expect(result.churn).toBe(10);
+  });
+
   it('reports no attribution when only bot commits exist', () => {
     const BOT = 'release-please[bot] <example@example.com>';
     const result = score([commit('2026-01-01', 'chore: release main', src(100), BOT)]);

@@ -127,6 +127,8 @@ const matcher = (term) => new RegExp(`(?<![a-z0-9])${escape(term)}(?![a-z0-9])`,
 const AMBIGUOUS_AI_NAMES = new Set(['Claude', 'Junie', 'Kiro', 'Ona']);
 
 const NON_AI_MATCHERS = NON_AI_IDENTITIES.map(matcher);
+const MERGIFY = matcher('mergify[bot]');
+const CO_AUTHOR = /^Co-authored-by:(.*)$/gim;
 const AI_NAME_MATCHERS = AI_NAMES.map(matcher);
 const ADDRESSED_AI_NAME_MATCHERS = AI_NAMES.filter((name) => !AMBIGUOUS_AI_NAMES.has(name)).map(matcher);
 const CLAUDE_PREFIX = /^Claude(?=[^a-z0-9]|$)/i;
@@ -174,6 +176,21 @@ export function parseIdentity(value) {
 export function isKnownBotIdentity(value) {
   const { raw } = parseIdentity(value);
   return NON_AI_MATCHERS.some((m) => m.test(raw));
+}
+
+/**
+ * Decide whether a commit is a bot's work.
+ *
+ * Mergify signs the backports it squashes, and GitHub credits the original authors as
+ * co-authors, so those decide whose work it was.
+ *
+ * @param {{author: string, message: string}} commit
+ * @returns {boolean} true when no person wrote the commit
+ */
+export function isBotCommit({ author, message }) {
+  if (!MERGIFY.test(author)) return isKnownBotIdentity(author);
+  const originalAuthors = [...message.matchAll(CO_AUTHOR)].map(([, who]) => who).filter((who) => !MERGIFY.test(who));
+  return originalAuthors.length > 0 && originalAuthors.every(isKnownBotIdentity);
 }
 
 /**

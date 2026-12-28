@@ -1,4 +1,4 @@
-import { isKnownBotIdentity } from './ai-identities.js';
+import { isBotCommit } from './ai-identities.js';
 import { countChurn } from './churn.js';
 import { resolveWeight } from './groups.js';
 
@@ -21,9 +21,9 @@ export function score(commits, { since } = {}) {
     .map((commit) => {
       const { counted, ...resolved } = resolveWeight(commit.message, commit.originals);
       const churn = Math.round(countChurn(commit.files) * counted);
-      return { date: commit.date, author: commit.author, ...resolved, churn };
+      return { date: commit.date, bot: isBotCommit(commit), ...resolved, churn };
     })
-    .filter((commit) => commit.weight !== null || !isKnownBotIdentity(commit.author));
+    .filter((commit) => commit.weight !== null || !commit.bot);
   const botCommits = commits.length - scored.length;
 
   let earliest = null;

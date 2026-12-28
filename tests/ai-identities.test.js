@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isKnownAiIdentity, isKnownBotIdentity, parseIdentity } from '../src/ai-identities.js';
+import { isBotCommit, isKnownAiIdentity, isKnownBotIdentity, parseIdentity } from '../src/ai-identities.js';
 
 describe('parseIdentity', () => {
   it('splits an addressed identity', () => {
@@ -175,5 +175,31 @@ describe('identities seen in 2026 commits', () => {
     'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>',
   ])('keeps the human work landed by %s', (value) => {
     expect(isKnownBotIdentity(value)).toBe(false);
+  });
+});
+
+describe('isBotCommit', () => {
+  const PERSON = 'Jane Doe <jane@example.com>';
+  const DEPENDABOT = 'dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>';
+  const MERGIFY = 'mergify[bot] <37929162+mergify[bot]@users.noreply.github.com>';
+  const squash = (...coAuthors) =>
+    ['chore: bump x (backport #1) (#2)', '', ...coAuthors.map((who) => `Co-authored-by: ${who}`)].join('\n');
+
+  it.each([
+    ['a bot', DEPENDABOT, squash()],
+    ["a backport of a bot's commit", MERGIFY, squash(DEPENDABOT)],
+    ['a chained backport, which also credits Mergify', MERGIFY, squash(MERGIFY, DEPENDABOT)],
+  ])('drops %s', (_, author, message) => {
+    expect(isBotCommit({ author, message })).toBe(true);
+  });
+
+  it.each([
+    ["a backport of a person's commit", MERGIFY, squash(PERSON)],
+    ['a bot backport a person had to fix up', MERGIFY, squash(DEPENDABOT, PERSON)],
+    ['a backport that credits nobody', MERGIFY, squash()],
+    ['a backport that credits only Mergify', MERGIFY, squash(MERGIFY)],
+    ["a person's commit with a bot co-author", PERSON, squash(DEPENDABOT)],
+  ])('keeps %s', (_, author, message) => {
+    expect(isBotCommit({ author, message })).toBe(false);
   });
 });
