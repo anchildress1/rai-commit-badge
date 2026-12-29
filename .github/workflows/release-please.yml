@@ -33,8 +33,10 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-      # release-please only warns when it skips a merged release PR, which leaves the run green
+      # release-please only warns when it skips a merged release PR, which leaves the run green.
+      # Not after a release: the label listing lags the relabel and reports the PR still pending.
       - name: Fail if a merged release PR was not released
+        if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
