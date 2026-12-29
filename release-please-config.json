@@ -14,9 +14,7 @@
     { "type": "docs", "section": "Documentation" },
     { "type": "chore", "section": "Miscellaneous Chores", "hidden": true }
   ],
-  "draft": true,
   "include-component-in-tag": false,
   "include-v-in-tag": true,
-  "separate-pull-requests": false,
   "plugins": ["sentence-case"]
 }
